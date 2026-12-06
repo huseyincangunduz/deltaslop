@@ -7,6 +7,10 @@
     start_room: "bahce",
     start_spawn: "baslangic",
 
+    // Starting party; the first one is the leader.
+    party: ["ada", "bora", "cem"],
+    allow_leader_switch: true,
+
     // Seconds per tile; presses shorter than tap_threshold only turn.
     walk_step_time: 0.2,
     run_step_time: 0.1,

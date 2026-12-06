@@ -109,8 +109,43 @@ impl Mover {
         true
     }
 
+    /// `(progress 0..1, duration)` of the step in progress.
+    pub fn step_state(&self) -> Option<(f32, f32)> {
+        self.step.map(|s| (s.progress, s.duration))
+    }
+
+    /// True while walking, including the in-between frame where one step has
+    /// just ended and the next one starts right after.
+    pub fn is_walking(&self) -> bool {
+        self.step.is_some() || self.momentum.is_some()
+    }
+
+    /// Follower movement: walk to `target` (normally an adjacent tile),
+    /// ignoring collision, starting at `progress` so it stays in sync with
+    /// the character ahead. A step still in progress is finished first.
+    pub fn follow_to(&mut self, target: (i32, i32), duration: f32, progress: f32) {
+        self.step = None;
+        if target == self.tile {
+            return;
+        }
+        let delta = (target.0 - self.tile.0, target.1 - self.tile.1);
+        match Dir::ALL.into_iter().find(|d| d.delta() == delta) {
+            Some(dir) => {
+                self.facing = dir;
+                self.step = Some(Step {
+                    from: self.tile,
+                    progress: progress.clamp(0.0, 0.999),
+                    duration: duration.max(0.001),
+                });
+                self.tile = target;
+            }
+            // Not adjacent (should not happen): jump there.
+            None => self.tile = target,
+        }
+    }
+
     /// Advances the current step. Returns leftover seconds if it finished.
-    fn advance(&mut self, dt: f32) -> Option<f32> {
+    pub fn advance(&mut self, dt: f32) -> Option<f32> {
         let step = self.step.as_mut()?;
         step.progress += dt / step.duration;
         if step.progress < 1.0 {

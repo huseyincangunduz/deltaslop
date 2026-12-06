@@ -42,3 +42,27 @@ fn demo_rooms_load_and_doors_connect() {
         }
     }
 }
+
+#[test]
+fn demo_party_characters_and_sprites_load() {
+    use data::sprite::{sprite_paths, SpriteSheet};
+    use data::{CharacterDef, Dir};
+
+    let dir = demo_dir();
+    let config = GameConfig::load(&dir).unwrap();
+    assert!(config.party.len() >= 3, "M2 demo needs a 3-person party");
+    for id in &config.party {
+        assert!(
+            data::character::character_path(&dir, id).exists(),
+            "missing character file for {id}"
+        );
+        let def = CharacterDef::load(&dir, id).unwrap();
+        let (png, ron) = sprite_paths(&dir.join("assets/sprites"), &def.sprite_name(&def.outfit));
+        assert!(png.exists(), "{}", png.display());
+        let sheet = SpriteSheet::load(&ron).unwrap();
+        for d in Dir::ALL {
+            let walk = sheet.character_animation(true, d).unwrap();
+            assert!(walk.fps > 0.0, "{id}: no walk animation for {d:?}");
+        }
+    }
+}

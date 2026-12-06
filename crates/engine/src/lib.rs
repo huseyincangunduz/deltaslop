@@ -3,6 +3,7 @@
 pub mod assets;
 pub mod input;
 pub mod screen;
+pub mod sprites;
 pub mod world;
 
 use std::path::PathBuf;

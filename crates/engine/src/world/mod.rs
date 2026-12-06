@@ -2,23 +2,40 @@
 
 pub mod camera;
 pub mod movement;
+pub mod party;
 
 use std::path::{Path, PathBuf};
 
 use data::room::{DoorTarget, TileLayer};
-use data::{Dir, GameConfig, ObjectKind, Room};
+use data::{CharacterDef, Dir, GameConfig, ObjectKind, Room};
 use macroquad::prelude::*;
 
 use crate::assets::{draw_missing, TextureCache};
 use crate::input::{Action, InputState};
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
+use crate::sprites::{draw_character, SpriteCache};
 use camera::camera_origin;
-use movement::{update_player, DirInput, Mover, StepTiming};
+use movement::{DirInput, StepTiming};
+use party::{AnimClock, PartyMovers};
 
 /// Length of the fade out and of the fade in when going through a door.
 const FADE_TIME: f32 = 0.15;
 /// Size, in tiles, of the empty room shown when a room fails to load.
 const FALLBACK_ROOM_SIZE: (u32, u32) = (20, 15);
+
+/// A party member as shown on the map. `Explore::members[i]` stands in
+/// `Explore::movers.slots[i]`; index 0 is the leader.
+struct Member {
+    def: CharacterDef,
+    outfit: String,
+    anim: AnimClock,
+}
+
+impl Member {
+    fn sprite_name(&self) -> String {
+        self.def.sprite_name(&self.outfit)
+    }
+}
 
 enum Transition {
     FadeOut { t: f32, target: DoorTarget },
@@ -33,7 +50,9 @@ pub struct Explore {
     /// One entry per `room.tilesets`; `None` = image missing.
     tileset_textures: Vec<Option<Texture2D>>,
     textures: TextureCache,
-    player: Mover,
+    sprites: SpriteCache,
+    members: Vec<Member>,
+    movers: PartyMovers,
     transition: Option<Transition>,
 }
 
@@ -58,11 +77,40 @@ impl Explore {
             room: Room::empty("", 1, 1, config.tile_size),
             tileset_textures: Vec::new(),
             textures: TextureCache::default(),
-            player: Mover::new((0, 0), Dir::Down),
+            sprites: SpriteCache::new(game_dir),
+            members: load_members(game_dir, &config.party),
+            movers: PartyMovers::new(1, (0, 0), Dir::Down),
             transition: None,
         };
+        explore.movers = PartyMovers::new(explore.members.len(), (0, 0), Dir::Down);
+        explore.preload_sprites();
         explore.enter_room(room, &config.start_spawn);
         explore
+    }
+
+    /// Loads every member's sprite so drawing never has to.
+    fn preload_sprites(&mut self) {
+        for m in &self.members {
+            self.sprites.get(&m.sprite_name(), &mut self.textures);
+        }
+    }
+
+    /// Makes the member with `id` the leader (slot 0); the others keep their
+    /// order. Unknown ids are ignored with a warning.
+    pub fn set_leader(&mut self, id: &str) {
+        match self.members.iter().position(|m| m.def.id == id) {
+            Some(i) => {
+                let m = self.members.remove(i);
+                self.members.insert(0, m);
+            }
+            None => log::warn!("'{id}' partide değil / not in the party"),
+        }
+    }
+
+    /// Debug (F2): the next member becomes the leader, cycling through everyone.
+    fn cycle_leader(&mut self) {
+        self.members.rotate_left(1);
+        log::info!("lider / leader: {}", self.members[0].def.id);
     }
 
     /// Switches to `room` and places the player on `spawn`.
@@ -74,7 +122,7 @@ impl Explore {
             );
             ((0, 0), Dir::Down)
         });
-        self.player.teleport(tile, facing);
+        self.movers.teleport(tile, facing);
         self.set_room(room);
     }
 
@@ -92,6 +140,8 @@ impl Explore {
     /// player where they stand.
     pub fn reload(&mut self) {
         self.textures.clear();
+        self.sprites.clear();
+        self.preload_sprites();
         if let Some(room) = load_room(&self.game_dir, &self.room.id, self.expected_tile_size) {
             self.set_room(room);
         } else {
@@ -104,6 +154,9 @@ impl Explore {
     pub fn update(&mut self, input: &InputState, dt: f32) {
         if input.pressed(Action::Reload) {
             self.reload();
+        }
+        if input.pressed(Action::CycleLeader) {
+            self.cycle_leader();
         }
 
         match &mut self.transition {
@@ -128,13 +181,17 @@ impl Explore {
 
         let room = &self.room;
         let blocked = |x, y| room.is_blocked(x, y);
-        let arrived = update_player(
-            &mut self.player,
-            dir_input(input),
-            &self.timing,
-            dt,
-            &blocked,
-        );
+        let arrived = self
+            .movers
+            .update(dir_input(input), &self.timing, dt, &blocked);
+
+        for (member, mover) in self.members.iter_mut().zip(&self.movers.slots) {
+            // Play the walk cycle faster when the step is shorter (running).
+            let speed = mover
+                .step_state()
+                .map_or(1.0, |(_, duration)| self.timing.walk / duration);
+            member.anim.update(dt, mover.is_walking(), speed);
+        }
 
         if let Some((x, y)) = arrived {
             let door = self.room.objects_at(x, y).find_map(|o| o.door_target());
@@ -157,7 +214,7 @@ impl Explore {
     /// Draws into the virtual screen.
     pub fn draw(&self, debug: bool) {
         let ts = self.room.tile_size as f32;
-        let (px, py) = self.player.position();
+        let (px, py) = self.movers.leader().position();
         let (rw, rh) = self.room.pixel_size();
         let origin = camera_origin(
             (px * ts + ts / 2.0, py * ts + ts / 2.0),
@@ -168,7 +225,7 @@ impl Explore {
         for layer in &self.room.layers_below {
             self.draw_layer(layer, origin);
         }
-        self.draw_player(origin);
+        self.draw_party(origin);
         for layer in &self.room.layers_above {
             self.draw_layer(layer, origin);
         }
@@ -180,19 +237,22 @@ impl Explore {
 
     /// Lines for the F1 overlay.
     pub fn debug_lines(&self) -> Vec<String> {
-        let (fx, fy) = self.player.facing_tile();
+        let leader = self.movers.leader();
+        let (fx, fy) = leader.facing_tile();
         let facing_obj = self
             .room
             .objects_at(fx, fy)
             .map(|o| o.id.as_str())
             .collect::<Vec<_>>()
             .join(", ");
+        let party: Vec<&str> = self.members.iter().map(|m| m.def.id.as_str()).collect();
         vec![
             format!("room {}", self.room.id),
+            format!("party {} (F2: leader)", party.join(" > ")),
             format!(
                 "tile {:?} facing {:?} -> {}",
-                self.player.tile,
-                self.player.facing,
+                leader.tile,
+                leader.facing,
                 if facing_obj.is_empty() {
                     "-"
                 } else {
@@ -249,23 +309,29 @@ impl Explore {
         }
     }
 
-    /// Placeholder until sprites arrive in M2: a box with a mark on the facing side.
-    fn draw_player(&self, origin: (f32, f32)) {
+    /// Draws the party sorted by height on screen, so whoever is lower
+    /// overlaps whoever is higher. On the same row the leader is on top.
+    fn draw_party(&self, origin: (f32, f32)) {
         let ts = self.room.tile_size as f32;
-        let (px, py) = self.player.position();
-        let x = (px * ts - origin.0).round();
-        let y = (py * ts - origin.1).round();
-        let pad = ts / 8.0;
-        draw_rectangle(x + pad, y + pad, ts - 2.0 * pad, ts - 2.0 * pad, WHITE);
-
-        let mark = ts / 4.0;
-        let (mx, my) = match self.player.facing {
-            Dir::Up => (x + (ts - mark) / 2.0, y + pad),
-            Dir::Down => (x + (ts - mark) / 2.0, y + ts - pad - mark),
-            Dir::Left => (x + pad, y + (ts - mark) / 2.0),
-            Dir::Right => (x + ts - pad - mark, y + (ts - mark) / 2.0),
-        };
-        draw_rectangle(mx, my, mark, mark, DARKBLUE);
+        let mut order: Vec<usize> = (0..self.members.len()).collect();
+        order.sort_by(|&a, &b| {
+            let ya = self.movers.slots[a].position().1;
+            let yb = self.movers.slots[b].position().1;
+            ya.total_cmp(&yb).then(b.cmp(&a))
+        });
+        for i in order {
+            let (member, mover) = (&self.members[i], &self.movers.slots[i]);
+            let (px, py) = mover.position();
+            draw_character(
+                self.sprites.loaded(&member.sprite_name()),
+                member.anim.walking(),
+                mover.facing,
+                member.anim.time,
+                (px * ts - origin.0).round(),
+                (py * ts - origin.1).round(),
+                ts,
+            );
+        }
     }
 
     fn draw_debug_world(&self, origin: (f32, f32)) {
@@ -311,6 +377,30 @@ impl Explore {
             Color::new(0.0, 0.0, 0.0, alpha.clamp(0.0, 1.0)),
         );
     }
+}
+
+/// Loads the starting party's character files. An empty party gets one
+/// placeholder member so there is always someone to control.
+fn load_members(game_dir: &Path, ids: &[String]) -> Vec<Member> {
+    let ids: Vec<String> = if ids.is_empty() {
+        log::warn!("game.ron: 'party' boş / party is empty, using a placeholder");
+        vec!["player".to_string()]
+    } else {
+        ids.to_vec()
+    };
+    ids.iter()
+        .map(|id| {
+            let def = CharacterDef::load(game_dir, id).unwrap_or_else(|e| {
+                log::error!("{e}");
+                CharacterDef::fallback(id)
+            });
+            Member {
+                outfit: def.outfit.clone(),
+                def,
+                anim: AnimClock::default(),
+            }
+        })
+        .collect()
 }
 
 /// Loads a room, logging instead of failing.

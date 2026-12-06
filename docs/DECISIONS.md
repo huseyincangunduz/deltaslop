@@ -25,3 +25,9 @@ Tasarımı netleştiren küçük kararlar. Her satır: tarih — karar — kısa
 - 2026-12-06 — Oda yüklenemezse çökme yok: açılışta 20×15 boş oda, kapıda mevcut odada kalınır; hata `dosya:satır:sütun` ile loglanır.
 - 2026-12-06 — Aynı anda birden fazla yön basılıysa en son basılan geçerli.
 - 2026-12-06 — F5 hot reload M1'de eklendi (oda + görseller; oyuncu yerinde kalır). F1 overlay artık varsayılan kapalı.
+- 2026-12-06 — Karakter verisi `data/characters/<id>.ron` (`name_key`, `sprite`, `outfit`); id dosya adından. Dosya yoksa id'den türetilen varsayılanlar + uyarı.
+- 2026-12-06 — Başlangıç partisi `game.ron` `party: [...]`; boşsa tek kişilik yer tutucu parti.
+- 2026-12-06 — Takipçiler liderle senkron yürür, çarpışmaya katılmaz; ekranda aşağıdaki karakter üstte çizilir (aynı satırda lider en üstte).
+- 2026-12-06 — Lider değiştirme şimdilik F2 debug tuşu (sıradakini lider yapar); `set_leader(id)` script/menü için hazır.
+- 2026-12-06 — Koşarken yürüme animasyonu adım süresiyle orantılı hızlanır; adımlar arası tek karelik duruş animasyonu kesmez.
+- 2026-12-06 — Demo karakterleri özgün: `ada`, `bora`, `cem` (yer tutucu sprite'lar).

@@ -2,12 +2,15 @@
 //!
 //! This crate must not depend on macroquad so it can be tested without a window.
 
+pub mod character;
 pub mod dir;
 pub mod error;
 pub mod game_config;
 pub mod room;
+pub mod sprite;
 pub mod tiled;
 
+pub use character::CharacterDef;
 pub use dir::Dir;
 pub use error::DataError;
 pub use game_config::GameConfig;

@@ -181,7 +181,7 @@ Duygu **yalnızca anlatıya aittir**: portreleri, boydan görselleri ve diyalogl
 - Çarpışma kare bazlıdır: `collision` katmanındaki dolu kareler, `solid` objeler ve NPC'lerin bulunduğu/gitmekte olduğu kareler geçilmez.
 - Etkileşim (Z): karakterin **baktığı kare** kontrol edilir. Tezgah gibi durumlar için objeye `interact_through: true` verilirse bir kare ötesi de kontrol edilir.
 - Çapraz hareket yok.
-- Parti takibi: her üye, önündekinin bir önceki karesine yürür (adım kuyruğu).
+- Parti takibi: her üye, önündekinin bir önceki karesine yürür (adım kuyruğu). Takipçiler liderle aynı hızda ve senkron yürür, çarpışmaya katılmaz; lider takipçilerin içinden geçebilir. Ekranda aşağıda olan karakter üstte çizilir.
 - Script'te konumlar kare cinsindendir: `move kel to 5 3`, `move kel right 3`.
 
 ### 4.3 Obje özellikleri (Tiled custom properties)
@@ -234,6 +234,16 @@ Odanın kendi property'leri: `music`, `on_load` (oda yüklenince çalışan labe
 )
 ```
 Varyasyon örnekleri: `kel-default`, `kel-pajama`, `kel-wet`. Script: `outfit kel pajama`.
+
+Karakter dosyası `data/characters/<id>.ron` (id = dosya adı):
+```ron
+(
+    name_key: "char_ada",   // görünen adın çeviri anahtarı
+    sprite: "ada",          // sprites/ada-<outfit>.sprite.png
+    outfit: "default",      // başlangıç kıyafeti
+)
+```
+İstenen kıyafetin sprite'ı yoksa `<sprite>-default` denenir, o da yoksa yer tutucu kutu çizilir. Animasyon adı yoksa sırasıyla `walk_<yön>` → `idle_<yön>` → `idle_down` denenir.
 
 ### 5.3 Boydan görseller ve portreler
 - `fullbody/<karakter>/<duygu>.png` → `Novel` modu ve özel sahneler.
