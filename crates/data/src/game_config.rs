@@ -43,6 +43,15 @@ pub struct GameConfig {
     /// Dialogue font, relative to `assets/fonts/`. Missing → built-in font
     /// (ASCII only) and a warning.
     pub font: String,
+    /// Text size in pixels. Pixel fonts look sharp only at a multiple of
+    /// the size they were drawn for (often 8 or 16).
+    pub font_size: u16,
+    /// `false` turns off smoothing (nearest-neighbour filtering) for pixel
+    /// fonts; `true` suits ordinary fonts.
+    pub font_smooth: bool,
+    /// Distance between text lines in pixels. Missing → `font_size + 6`.
+    /// The dialogue box grows to fit four lines.
+    pub line_height: Option<u16>,
     /// Dialogue typing speed, characters per second.
     pub text_speed: f32,
     /// Seconds to walk one tile.
@@ -113,6 +122,9 @@ impl Default for GameConfig {
                 .map(String::from)
                 .to_vec(),
             font: String::new(),
+            font_size: 18,
+            font_smooth: true,
+            line_height: None,
             text_speed: 40.0,
             walk_step_time: 0.2,
             run_step_time: 0.1,
@@ -129,7 +141,12 @@ impl Default for GameConfig {
 impl GameConfig {
     /// Parses `game.ron` text. `path` is only used in error messages.
     pub fn from_ron_str(src: &str, path: &Path) -> Result<Self, DataError> {
-        ron::from_str(src).map_err(|e| DataError::from_ron(path, e))
+        // IMPLICIT_SOME lets optional fields be written as `line_height: 20`
+        // instead of `line_height: Some(20)`; `Some(20)` still works.
+        ron::Options::default()
+            .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+            .from_str(src)
+            .map_err(|e| DataError::from_ron(path, e))
     }
 
     /// Loads `<game_dir>/game.ron`.
@@ -179,6 +196,14 @@ mod tests {
         assert_eq!(cfg.title, "Demo");
         assert_eq!(cfg.tile_size, 32);
         assert_eq!(cfg.source_lang, "tr-tr");
+    }
+
+    #[test]
+    fn font_settings() {
+        let cfg = GameConfig::from_ron_str(r#"(title: "Demo")"#, p()).unwrap();
+        assert_eq!((cfg.font_size, cfg.font_smooth), (18, true));
+        let cfg = GameConfig::from_ron_str(r#"(font_size: 16, font_smooth: false)"#, p()).unwrap();
+        assert_eq!((cfg.font_size, cfg.font_smooth), (16, false));
     }
 
     #[test]

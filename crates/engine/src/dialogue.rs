@@ -10,19 +10,21 @@ use crate::assets::TextureCache;
 use crate::input::{Action, InputState};
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
 use crate::text::{layout, Layout, Typewriter};
-use crate::ui::{draw_panel, Painter, FONT_SIZE, LINE_H, PAD};
+use crate::ui::{draw_panel, Painter, PAD};
 
 const MARGIN: f32 = 16.0;
-const BOX_H: f32 = 124.0;
 const PORTRAIT: f32 = 96.0;
 const MAX_LINES: usize = 4;
 
-fn box_rect() -> Rect {
+/// The dialogue box: tall enough for `MAX_LINES` lines and the portrait,
+/// so it grows with `line_height` in game.ron.
+fn box_rect(line_h: f32) -> Rect {
+    let h = (MAX_LINES as f32 * line_h + 2.0 * PAD + 4.0).max(PORTRAIT + 2.0 * PAD + 4.0);
     Rect::new(
         MARGIN,
-        VIRTUAL_HEIGHT as f32 - MARGIN - BOX_H,
+        VIRTUAL_HEIGHT as f32 - MARGIN - h,
         VIRTUAL_WIDTH as f32 - 2.0 * MARGIN,
-        BOX_H,
+        h,
     )
 }
 
@@ -100,10 +102,9 @@ impl DialogueBox {
         } else {
             0.0
         };
-        let width = box_rect().w - 2.0 * PAD - text_x;
-        let font = self.painter.font();
-        let advance =
-            |c: char| measure_text(c.encode_utf8(&mut [0; 4]), font, FONT_SIZE, 1.0).width;
+        let width = box_rect(self.painter.line_h()).w - 2.0 * PAD - text_x;
+        let (font, size) = (self.painter.font(), self.painter.size());
+        let advance = |c: char| measure_text(c.encode_utf8(&mut [0; 4]), font, size, 1.0).width;
         let layout = layout(text, width, &advance);
         if layout.lines > MAX_LINES {
             log::warn!(
@@ -191,7 +192,7 @@ impl DialogueBox {
         let portrait_tex = portrait.and_then(|(who, emotion)| self.portrait(&who, &emotion));
 
         if let Some(said) = &self.said {
-            let r = box_rect();
+            let r = box_rect(self.painter.line_h());
             draw_panel(r);
             let mut text_x = r.x + PAD;
             if said.portrait.is_some() {
@@ -242,7 +243,10 @@ impl DialogueBox {
                 .style
                 .color
                 .map_or(WHITE, |[r, gr, b]| Color::from_rgba(r, gr, b, 255));
-            let (mut x, mut y) = (x0 + g.x, y0 + FONT_SIZE as f32 + g.line as f32 * LINE_H);
+            let (mut x, mut y) = (
+                x0 + g.x,
+                y0 + self.painter.size() as f32 + g.line as f32 * self.painter.line_h(),
+            );
             if g.style.shake {
                 x += (self.time * 31.0 + i as f32 * 1.7).sin() * 1.2;
                 y += (self.time * 37.0 + i as f32 * 2.3).cos() * 1.2;
@@ -258,9 +262,11 @@ impl DialogueBox {
 
     fn draw_name_tag(&self, name: &str, r: Rect) {
         let w = self.painter.width(name) + 2.0 * PAD;
-        let tag = Rect::new(r.x, r.y - 30.0, w, 28.0);
+        let h = self.painter.line_h() + 4.0;
+        let tag = Rect::new(r.x, r.y - h - 2.0, w, h);
         draw_panel(tag);
-        self.text(name, tag.x + PAD, tag.y + 20.0, YELLOW);
+        let baseline = tag.y + 2.0 + self.painter.size() as f32;
+        self.text(name, tag.x + PAD, baseline, YELLOW);
     }
 
     fn draw_menu(&self, menu: &Menu) {
@@ -270,16 +276,16 @@ impl DialogueBox {
             .map(|c| self.painter.width(c))
             .fold(0.0, f32::max);
         let w = widest + 2.0 * PAD + 16.0;
-        let h = menu.choices.len() as f32 * LINE_H + 2.0 * PAD - 4.0;
+        let h = self.painter.list_height(menu.choices.len());
         let r = Rect::new(
             VIRTUAL_WIDTH as f32 - MARGIN - w,
-            box_rect().y - 8.0 - h,
+            box_rect(self.painter.line_h()).y - 8.0 - h,
             w,
             h,
         );
         draw_panel(r);
         for (i, choice) in menu.choices.iter().enumerate() {
-            let y = r.y + PAD + FONT_SIZE as f32 - 2.0 + i as f32 * LINE_H;
+            let y = self.painter.baseline(r.y, i);
             let selected = i == menu.selected;
             if selected {
                 let (cx, cy) = (r.x + PAD, y - 10.0);

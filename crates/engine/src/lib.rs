@@ -105,7 +105,11 @@ pub async fn run(game_dir: PathBuf, config: GameConfig) {
         .filter(|l| languages.iter().any(|(x, _)| x == l))
         .unwrap_or_else(|| config.source_lang.clone());
     let shared = Shared {
-        painter: Painter::new(ui::load_font(&game_dir, &config.font)),
+        painter: Painter::new(
+            ui::load_font(&game_dir, &config.font, config.font_smooth),
+            config.font_size,
+            config.line_height,
+        ),
         game_dir,
         config,
         store,

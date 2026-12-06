@@ -5,8 +5,6 @@ use std::path::Path;
 
 use macroquad::prelude::*;
 
-pub const FONT_SIZE: u16 = 18;
-pub const LINE_H: f32 = 24.0;
 pub const PAD: f32 = 12.0;
 pub const DIM: Color = Color::new(0.55, 0.55, 0.6, 1.0);
 
@@ -15,11 +13,59 @@ pub const DIM: Color = Color::new(0.55, 0.55, 0.6, 1.0);
 #[derive(Clone)]
 pub struct Painter {
     font: Option<Font>,
+    size: u16,
+    line_h: f32,
 }
 
+/// Font sizes that still leave room for a few lines on the 640x480 screen.
+const SIZE_RANGE: std::ops::RangeInclusive<u16> = 6..=64;
+
 impl Painter {
-    pub fn new(font: Option<Font>) -> Self {
-        Self { font }
+    /// `line_height: None` → `size + 6`. A line height smaller than the
+    /// font is raised to the font size.
+    pub fn new(font: Option<Font>, size: u16, line_height: Option<u16>) -> Self {
+        let clamped = size.clamp(*SIZE_RANGE.start(), *SIZE_RANGE.end());
+        if clamped != size {
+            log::warn!(
+                "game.ron: font_size {size} desteklenmiyor, {clamped} kullanılıyor (aralık {}–{}) / \
+                 font_size {size} is not supported, using {clamped} (range {}–{})",
+                SIZE_RANGE.start(),
+                SIZE_RANGE.end(),
+                SIZE_RANGE.start(),
+                SIZE_RANGE.end()
+            );
+        }
+        let line_h = match line_height {
+            None => clamped + 6,
+            Some(h) if h < clamped => {
+                log::warn!(
+                    "game.ron: line_height {h}, font_size {clamped}'dan küçük; {clamped} kullanılıyor / \
+                     line_height {h} is smaller than font_size {clamped}; using {clamped}"
+                );
+                clamped
+            }
+            Some(h) => h,
+        };
+        Self {
+            font,
+            size: clamped,
+            line_h: line_h as f32,
+        }
+    }
+
+    /// Text size in pixels (`font_size` in game.ron).
+    pub fn size(&self) -> u16 {
+        self.size
+    }
+
+    /// Distance between text lines in pixels (`line_height` in game.ron).
+    pub fn line_h(&self) -> f32 {
+        self.line_h
+    }
+
+    /// Baseline of line `i` in a panel whose top edge is at `top`.
+    pub fn baseline(&self, top: f32, i: usize) -> f32 {
+        top + PAD + self.size as f32 - 2.0 + i as f32 * self.line_h
     }
 
     pub fn font(&self) -> Option<&Font> {
@@ -34,7 +80,7 @@ impl Painter {
             y.round(),
             TextParams {
                 font: self.font.as_ref(),
-                font_size: FONT_SIZE,
+                font_size: self.size,
                 color,
                 ..Default::default()
             },
@@ -42,7 +88,7 @@ impl Painter {
     }
 
     pub fn width(&self, s: &str) -> f32 {
-        measure_text(s, self.font.as_ref(), FONT_SIZE, 1.0).width
+        measure_text(s, self.font.as_ref(), self.size, 1.0).width
     }
 
     /// A vertical list in a panel; `selected` gets the cursor. Entries with
@@ -50,7 +96,7 @@ impl Painter {
     pub fn list(&self, r: Rect, entries: &[(String, bool)], selected: Option<usize>) {
         draw_panel(r);
         for (i, (label, enabled)) in entries.iter().enumerate() {
-            let y = r.y + PAD + FONT_SIZE as f32 - 2.0 + i as f32 * LINE_H;
+            let y = self.baseline(r.y, i);
             let is_sel = selected == Some(i);
             if is_sel {
                 draw_cursor(r.x + PAD, y - 6.0);
@@ -65,8 +111,8 @@ impl Painter {
     }
 
     /// Height of a [`Painter::list`] panel with `n` entries.
-    pub fn list_height(n: usize) -> f32 {
-        n as f32 * LINE_H + 2.0 * PAD - 4.0
+    pub fn list_height(&self, n: usize) -> f32 {
+        n as f32 * self.line_h + 2.0 * PAD - 4.0
     }
 }
 
@@ -175,8 +221,8 @@ pub fn builtin_ui_text(lang: &str, key: &str) -> &'static str {
 }
 
 /// Loads `assets/fonts/<name>`. Missing or broken → `None` (built-in font,
-/// ASCII only) and a warning.
-pub fn load_font(game_dir: &Path, name: &str) -> Option<Font> {
+/// ASCII only) and a warning. `smooth: false` keeps pixel fonts crisp.
+pub fn load_font(game_dir: &Path, name: &str, smooth: bool) -> Option<Font> {
     if name.is_empty() {
         log::warn!(
             "game.ron: 'font' yok; yerleşik font yalnızca ASCII çizer (Türkçe karakterler bozuk görünür) / \
@@ -196,7 +242,12 @@ pub fn load_font(game_dir: &Path, name: &str) -> Option<Font> {
         }
     };
     match load_ttf_font_from_bytes(&bytes) {
-        Ok(font) => Some(font),
+        Ok(mut font) => {
+            if !smooth {
+                font.set_filter(FilterMode::Nearest);
+            }
+            Some(font)
+        }
         Err(e) => {
             log::warn!(
                 "{}: font yüklenemedi / could not load font: {e}",

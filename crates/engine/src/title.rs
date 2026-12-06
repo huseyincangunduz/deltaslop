@@ -168,7 +168,7 @@ impl Title {
                 })
                 .collect();
             let lw = entries.iter().map(|(s, _)| p.width(s)).fold(0.0, f32::max) + 2.0 * PAD + 16.0;
-            let lh = Painter::list_height(entries.len());
+            let lh = p.list_height(entries.len());
             let r = Rect::new(((w - lw) / 2.0).round(), (h * 0.5).round(), lw, lh);
             p.list(r, &entries, Some(self.selected));
         }

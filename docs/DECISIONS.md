@@ -89,3 +89,5 @@ Tasarımı netleştiren küçük kararlar. Her satır: tarih — karar — kısa
 - 2026-12-06 — (M6) Varsayılan game over ekranı: müzik 1 sn'de kısılır, ambiyans scriptleri durur, 1.5 sn'lik kararma ve "Oyun Bitti"; seçenekler "Son kayıttan devam et" (yalnızca kayıt varsa; en yeni manuel/otomatik kayıt) ve "Başlığa Dön". UI anahtarları `game_over`, `retry`.
 - 2026-12-06 — (M6) `credits` tasarımda tanımsız: uyarıyla atlanmaya devam ediyor, backlog'da.
 - 2026-12-06 — (M6) Demo novel görselleri `tools/assets/gen_novel.py` ile üretilir (yer tutucu).
+- 2026-12-07 — game.ron `font_size` (varsayılan 18, 6–64 aralığına kırpılır) ve `font_smooth` (varsayılan true; false → font atlası `Nearest` filtre, piksel fontlar için). Başlık/game over yazı boyutları (36/40) değişmedi.
+- 2026-12-07 — game.ron `line_height` (varsayılan `font_size + 6`, fonttan küçükse font boyutuna çekilir). Diyalog kutusu 4 satır + portreye göre büyür; menüler ve isim etiketi de buna göre ölçeklenir. `game.ron` RON `implicit_some` ile okunur: isteğe bağlı alanlar `Some(...)` yazmadan verilebilir.

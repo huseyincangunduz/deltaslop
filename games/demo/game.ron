@@ -20,7 +20,13 @@
 
     // Dialogue: font file in assets/fonts/ (needs Turkish letters) and
     // typing speed in characters per second.
-    font: "NotoSansMono-Regular.ttf",
+    // Pixel fonts: set font_size to a multiple of the size the font was
+    // drawn for (BitFontMaker2 fonts: 16, 32) and font_smooth to false.
+    // line_height: gap between lines, default font_size + 6. The dialogue
+    // box grows to fit four lines.
+    font: "1100.ttf",
+    font_size: 32,
+    font_smooth: false,
     text_speed: 40,
     emotions: ["neutral", "happy", "sad", "angry"],
 

@@ -12,7 +12,7 @@ use story::ThreadId;
 use crate::input::{Action, InputState};
 use crate::lang::Texts;
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
-use crate::ui::{draw_panel, format_time, step_selection, Painter, DIM, LINE_H, PAD};
+use crate::ui::{draw_panel, format_time, step_selection, Painter, DIM, PAD};
 
 const MARGIN: f32 = 16.0;
 const MAIN_W: f32 = 190.0;
@@ -110,7 +110,7 @@ impl SlotList {
                 (format!("{name:<10} {detail}"), enabled)
             })
             .collect();
-        let h = Painter::list_height(entries.len());
+        let h = painter.list_height(entries.len());
         let r = Rect::new(
             MARGIN,
             (VIRTUAL_HEIGHT as f32 - h) / 2.0,
@@ -349,7 +349,7 @@ impl MenuStack {
                             _ => (lang.ui(k), *k != "save" || ctx.can_save.is_ok()),
                         })
                         .collect();
-                    let r = Rect::new(MARGIN, MARGIN, MAIN_W, Painter::list_height(entries.len()));
+                    let r = Rect::new(MARGIN, MARGIN, MAIN_W, p.list_height(entries.len()));
                     p.list(r, &entries, Some(*selected));
                     self.draw_status(ctx);
                 }
@@ -368,7 +368,7 @@ impl MenuStack {
                         x,
                         MARGIN,
                         VIRTUAL_WIDTH as f32 - x - MARGIN,
-                        Painter::list_height(entries.len()),
+                        p.list_height(entries.len()),
                     );
                     let sel = (!ctx.state.inventory.is_empty()).then_some(*selected);
                     p.list(r, &entries, sel);
@@ -377,7 +377,7 @@ impl MenuStack {
                 Screen::Confirm { text, selected, .. } => {
                     let question = lang.ui(text);
                     let w = p.width(&question).max(160.0) + 2.0 * PAD;
-                    let h = LINE_H + Painter::list_height(2);
+                    let h = p.line_h() + p.list_height(2);
                     let r = Rect::new(
                         (VIRTUAL_WIDTH as f32 - w) / 2.0,
                         (VIRTUAL_HEIGHT as f32 - h) / 2.0,
@@ -385,9 +385,9 @@ impl MenuStack {
                         h,
                     );
                     draw_panel(r);
-                    p.text(&question, r.x + PAD, r.y + PAD + 16.0, WHITE);
+                    p.text(&question, r.x + PAD, p.baseline(r.y, 0), WHITE);
                     let options = [lang.ui("yes"), lang.ui("no")].map(|s| (s.to_string(), true));
-                    let list = Rect::new(r.x, r.y + LINE_H, r.w, Painter::list_height(2));
+                    let list = Rect::new(r.x, r.y + p.line_h(), r.w, p.list_height(2));
                     p.list(list, &options, Some(*selected));
                 }
                 Screen::Message(text) => draw_message(p, text),
@@ -433,7 +433,7 @@ impl MenuStack {
                 color,
             ));
         }
-        let h = Painter::list_height(lines.len());
+        let h = p.list_height(lines.len());
         let r = Rect::new(
             MARGIN,
             VIRTUAL_HEIGHT as f32 - MARGIN - h,
@@ -442,12 +442,7 @@ impl MenuStack {
         );
         draw_panel(r);
         for (i, (line, color)) in lines.iter().enumerate() {
-            p.text(
-                line,
-                r.x + PAD,
-                r.y + PAD + 16.0 + i as f32 * LINE_H,
-                *color,
-            );
+            p.text(line, r.x + PAD, p.baseline(r.y, i), *color);
         }
     }
 }
@@ -461,7 +456,7 @@ pub fn draw_message(p: &Painter, text: &str) {
         .fold(160.0, f32::max)
         .min(VIRTUAL_WIDTH as f32 - 2.0 * MARGIN - 2.0 * PAD)
         + 2.0 * PAD;
-    let h = lines.len() as f32 * LINE_H + 2.0 * PAD - 4.0;
+    let h = p.list_height(lines.len());
     let r = Rect::new(
         (VIRTUAL_WIDTH as f32 - w) / 2.0,
         (VIRTUAL_HEIGHT as f32 - h) / 2.0,
@@ -470,7 +465,7 @@ pub fn draw_message(p: &Painter, text: &str) {
     );
     draw_panel(r);
     for (i, line) in lines.iter().enumerate() {
-        p.text(line, r.x + PAD, r.y + PAD + 16.0 + i as f32 * LINE_H, WHITE);
+        p.text(line, r.x + PAD, p.baseline(r.y, i), WHITE);
     }
 }
 
