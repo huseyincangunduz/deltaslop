@@ -24,7 +24,7 @@ fn main() -> Result<()> {
     // the window settings at compile time. We need the title from game.ron,
     // so we start the window by hand with settings computed at runtime.
     let conf = engine::window_conf(&config);
-    macroquad::Window::from_config(conf, engine::run(config));
+    macroquad::Window::from_config(conf, engine::run(game_dir, config));
     Ok(())
 }
 

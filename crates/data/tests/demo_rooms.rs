@@ -1,0 +1,44 @@
+//! Keeps `games/demo` valid: every room loads and every door leads to an
+//! existing spawn.
+
+use std::path::PathBuf;
+
+use data::{tiled, GameConfig, ObjectKind};
+
+fn demo_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../games/demo")
+}
+
+#[test]
+fn demo_rooms_load_and_doors_connect() {
+    let dir = demo_dir();
+    let config = GameConfig::load(&dir).unwrap();
+    let start = tiled::load_room(&dir, &config.start_room).unwrap();
+    assert!(start.spawn(&config.start_spawn).is_some());
+
+    for entry in std::fs::read_dir(dir.join("rooms")).unwrap() {
+        let path = entry.unwrap().path();
+        let id = path.file_stem().unwrap().to_str().unwrap().to_string();
+        let room = tiled::load_room(&dir, &id).unwrap();
+        assert_eq!(room.tile_size, config.tile_size, "room {id}");
+        for ts in &room.tilesets {
+            assert!(
+                ts.image.exists(),
+                "room {id}: missing {}",
+                ts.image.display()
+            );
+        }
+        for door in room.objects.iter().filter(|o| o.kind == ObjectKind::Door) {
+            let target = door.door_target().expect("door without target");
+            let other = tiled::load_room(&dir, &target.room).unwrap();
+            let (tile, _) = other
+                .spawn(&target.spawn)
+                .unwrap_or_else(|| panic!("{id}/{}: no spawn {}", door.id, target.spawn));
+            assert!(
+                !other.is_blocked(tile.0, tile.1),
+                "{id}/{}: spawn is on a blocked tile",
+                door.id
+            );
+        }
+    }
+}

@@ -175,7 +175,7 @@ Duygu **yalnızca anlatıya aittir**: portreleri, boydan görselleri ve diyalogl
 
 ### 4.2 Grid hareketi
 - Harita `tile_size` (varsayılan 32px) karelere bölünür; karakterler ve NPC'ler her zaman bir karenin üstünde **durur**.
-- Yön tuşuna basınca karakter bir sonraki kareye **animasyonlu kayar** (yürüme ~0.2 sn/kare, koşma `Shift` ile ~0.1 sn/kare). Hareket başladıysa kare tamamlanır, yarı yolda durulmaz.
+- Yön tuşuna basınca karakter bir sonraki kareye **animasyonlu kayar** (yürüme ~0.2 sn/kare, koşma `Shift` ile ~0.1 sn/kare; `game.ron`: `walk_step_time`, `run_step_time`, `tap_threshold`). Hareket başladıysa kare tamamlanır, yarı yolda durulmaz.
 - Tuş basılı tutulursa kareden kareye kesintisiz yürünür.
 - Tuşa çok kısa basmak (~80 ms altında) sadece **yön değiştirir**, hareket ettirmez (RPG Maker davranışı). Böylece yerinde dönüp etkileşim kurmak kolaylaşır.
 - Çarpışma kare bazlıdır: `collision` katmanındaki dolu kareler, `solid` objeler ve NPC'lerin bulunduğu/gitmekte olduğu kareler geçilmez.
@@ -189,14 +189,14 @@ Duygu **yalnızca anlatıya aittir**: portreleri, boydan görselleri ve diyalogl
 | Property | Tip | Açıklama |
 |---|---|---|
 | `id` | string | Oda içinde benzersiz |
-| `kind` | enum | `npc`, `item`, `sign`, `door`, `trigger`, `save_point`, `decor`, `spawn` |
+| `kind` | enum | `npc`, `item`, `sign`, `door`, `trigger`, `save_point`, `decor`, `spawn`. Yazılmazsa Tiled'ın **Class** alanı kullanılır, o da boşsa `decor` |
 | `sprite` | string | `kel-default` gibi sprite referansı |
 | `solid` | bool | Çarpışma |
 | `on_interact` | string | Z ile etkileşimde çağrılacak story label'ı |
 | `on_enter` | string | Alana girince (trigger) |
 | `on_touch` | string | Değince (örn. düşman sprite'ı → savaş) |
 | `condition` | string | İfade; false ise obje yok sayılır (örn. `not flags.kapi_acik`) |
-| `target_room`, `target_spawn` | string | `door` için. `target_spawn` = hedef odadaki bir `spawn` objesinin `id`'si |
+| `target_room`, `target_spawn` | string | `door` için. `target_spawn` = hedef odadaki bir `spawn` objesinin `id`'si. Kapı, oyuncu kapının karesine **adım atınca** tetiklenir |
 | `facing` | enum | `spawn` için, varsayılan `down`: karakterlerin doğduğunda baktığı yön |
 | `ambient` | string | Oda yüklenince ambiyans kanalında başlayan label (§2.3) |
 

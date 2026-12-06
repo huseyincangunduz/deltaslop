@@ -1,13 +1,18 @@
-//! Engine runtime. M0: window, virtual 640×480 screen, input abstraction.
+//! Engine runtime: window, virtual screen, input, explore mode.
 
+pub mod assets;
 pub mod input;
 pub mod screen;
+pub mod world;
+
+use std::path::PathBuf;
 
 use data::GameConfig;
 use macroquad::prelude::*;
 
 use input::{Action, InputState, KeyBindings};
 use screen::{VirtualScreen, VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
+use world::Explore;
 
 /// Window settings for a game. The window opens at 2× the virtual size.
 pub fn window_conf(game: &GameConfig) -> Conf {
@@ -22,26 +27,30 @@ pub fn window_conf(game: &GameConfig) -> Conf {
 }
 
 /// Main loop. Runs until the window is closed.
-pub async fn run(game: GameConfig) {
+pub async fn run(game_dir: PathBuf, game: GameConfig) {
     log::info!("starting \"{}\"", game.title);
 
     let screen = VirtualScreen::new();
     let bindings = KeyBindings::default();
     let mut input = InputState::default();
-    let mut show_debug = true;
+    let mut explore = Explore::new(&game_dir, &game);
+    let mut show_debug = false;
 
     loop {
-        let dt = get_frame_time();
+        // Clamp so a long stall (window drag, breakpoint) doesn't teleport anything.
+        let dt = get_frame_time().min(0.1);
         input.update(dt, |a| bindings.is_down(a));
 
         if input.pressed(Action::DebugOverlay) {
             show_debug = !show_debug;
         }
+        explore.update(&input, dt);
 
         screen.begin();
         clear_background(BLACK);
+        explore.draw(show_debug);
         if show_debug {
-            draw_debug_overlay(&input);
+            draw_debug_text(&input, &explore);
         }
         screen.present();
 
@@ -49,16 +58,31 @@ pub async fn run(game: GameConfig) {
     }
 }
 
-fn draw_debug_overlay(input: &InputState) {
-    draw_text(format!("FPS {}", get_fps()), 4.0, 14.0, 16.0, GREEN);
+fn draw_debug_text(input: &InputState, explore: &Explore) {
+    let mut lines = vec![format!("FPS {}", get_fps())];
+    lines.extend(explore.debug_lines());
 
-    // List held actions so the input layer can be checked by eye.
+    // Held actions, so the input layer can be checked by eye.
     let held: Vec<String> = Action::ALL
         .iter()
         .filter(|&&a| input.held(a))
         .map(|a| format!("{a:?}"))
         .collect();
     if !held.is_empty() {
-        draw_text(held.join(" "), 4.0, 30.0, 16.0, GREEN);
+        lines.push(held.join(" "));
+    }
+
+    for (i, line) in lines.iter().enumerate() {
+        let y = 14.0 + i as f32 * 16.0;
+        // Dark backing so text stays readable over any tile.
+        let size = measure_text(line, None, 16, 1.0);
+        draw_rectangle(
+            2.0,
+            y - 12.0,
+            size.width + 4.0,
+            16.0,
+            Color::new(0.0, 0.0, 0.0, 0.6),
+        );
+        draw_text(line, 4.0, y, 16.0, GREEN);
     }
 }

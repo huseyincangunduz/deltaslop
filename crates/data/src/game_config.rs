@@ -23,6 +23,16 @@ pub struct GameConfig {
     pub source_lang: String,
     /// Size of one world grid tile in pixels.
     pub tile_size: u32,
+    /// Room the game starts in (`rooms/<start_room>.tmj`).
+    pub start_room: String,
+    /// `spawn` object in the start room where the party appears.
+    pub start_spawn: String,
+    /// Seconds to walk one tile.
+    pub walk_step_time: f32,
+    /// Seconds to run one tile (Shift held).
+    pub run_step_time: f32,
+    /// Presses shorter than this (seconds) only turn the character.
+    pub tap_threshold: f32,
 }
 
 impl Default for GameConfig {
@@ -31,6 +41,11 @@ impl Default for GameConfig {
             title: "deltaslop".to_string(),
             source_lang: "tr-tr".to_string(),
             tile_size: 32,
+            start_room: "start".to_string(),
+            start_spawn: "start".to_string(),
+            walk_step_time: 0.2,
+            run_step_time: 0.1,
+            tap_threshold: 0.08,
         }
     }
 }

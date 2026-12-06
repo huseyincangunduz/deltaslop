@@ -25,9 +25,40 @@ pub enum DataError {
         col: usize,
         message: String,
     },
+
+    #[error(
+        "{path}:{line}:{col}: JSON dosyası okunamadı / invalid JSON file: {message}",
+        path = path.display()
+    )]
+    Json {
+        path: PathBuf,
+        line: usize,
+        col: usize,
+        message: String,
+    },
+
+    /// A valid JSON file that uses a Tiled feature the engine does not support.
+    #[error("{path}: {message}", path = path.display())]
+    Tiled { path: PathBuf, message: String },
 }
 
 impl DataError {
+    pub(crate) fn from_json(path: &Path, err: serde_json::Error) -> Self {
+        DataError::Json {
+            path: path.to_path_buf(),
+            line: err.line(),
+            col: err.column(),
+            message: err.to_string(),
+        }
+    }
+
+    pub(crate) fn tiled(path: &Path, message: impl Into<String>) -> Self {
+        DataError::Tiled {
+            path: path.to_path_buf(),
+            message: message.into(),
+        }
+    }
+
     /// Converts a ron parse error into a `DataError` that points at `path`.
     pub(crate) fn from_ron(path: &Path, err: ron::error::SpannedError) -> Self {
         DataError::Ron {

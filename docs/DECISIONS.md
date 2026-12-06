@@ -18,3 +18,10 @@ Tasarımı netleştiren küçük kararlar. Her satır: tarih — karar — kısa
 - 2026-12-06 — Varsayılan tuşlar: oklar, Z/Enter onay, X/Backspace iptal, C/Esc menü, Shift koşu, F1 debug, F5 reload. `KeyBindings` ile değiştirilebilir.
 - 2026-12-06 — Pencere 1280×960 (2×) açılır, yeniden boyutlandırılabilir; ekran en büyük tam sayı ölçekle ortalanır, küçük pencerede ölçek 1 kalır (kırpılır).
 - 2026-12-06 — Kullanıcı mesajları "Türkçe / English" şeklinde iki dilli.
+- 2026-12-06 — `game.ron`'a `start_room`, `start_spawn`, `walk_step_time`, `run_step_time`, `tap_threshold` eklendi (hareket zamanlaması veri).
+- 2026-12-06 — Kapı, oyuncu kapı karesine adım atınca tetiklenir; geçişte 0.15 sn karartma + 0.15 sn açılma. Spawn'da doğmak kapıyı tetiklemez.
+- 2026-12-06 — Objenin `kind` property'si yoksa Tiled'ın Class alanı kullanılır; ikisi de yoksa `decor`.
+- 2026-12-06 — Tiled tile flip/rotate bayrakları şimdilik yok sayılır. Görünmez (`visible: false`) tile katmanları çizilmez; `collision` katmanı görünürlükten bağımsız çalışır.
+- 2026-12-06 — Oda yüklenemezse çökme yok: açılışta 20×15 boş oda, kapıda mevcut odada kalınır; hata `dosya:satır:sütun` ile loglanır.
+- 2026-12-06 — Aynı anda birden fazla yön basılıysa en son basılan geçerli.
+- 2026-12-06 — F5 hot reload M1'de eklendi (oda + görseller; oyuncu yerinde kalır). F1 overlay artık varsayılan kapalı.
