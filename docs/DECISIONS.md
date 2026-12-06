@@ -45,3 +45,4 @@ Tasarımı netleştiren küçük kararlar. Her satır: tarih — karar — kısa
 - 2026-12-06 — Oda değişince tüm ambiyans scriptleri durur (scriptle başlatılanlar dahil).
 - 2026-12-06 — `GameState` (data crate) M3'te bellekte; parti sırası artık buradan okunur. F2 `state.party`'yi döndürür ve `allow_leader_switch`'e uyar.
 - 2026-12-06 — Animasyonlu portreler (§5.3 `.sprite.ron`) henüz yok; düz PNG portre + `neutral.png` yedeği var.
+- 2026-12-06 — Demo placeholder art generator scripts live in `tools/assets/` (Python + Pillow); they are not part of the engine.
