@@ -31,3 +31,17 @@ Tasarımı netleştiren küçük kararlar. Her satır: tarih — karar — kısa
 - 2026-12-06 — Lider değiştirme şimdilik F2 debug tuşu (sıradakini lider yapar); `set_leader(id)` script/menü için hazır.
 - 2026-12-06 — Koşarken yürüme animasyonu adım süresiyle orantılı hızlanır; adımlar arası tek karelik duruş animasyonu kesmez.
 - 2026-12-06 — Demo karakterleri özgün: `ada`, `bora`, `cem` (yer tutucu sprite'lar).
+- 2026-12-06 — Diyalog fontu `game.ron` `font` (assets/fonts/ altında); demo Noto Sans Mono (OFL 1.1, lisans dosyası yanında). Yerleşik macroquad fontu yalnızca ASCII.
+- 2026-12-06 — Ses M3'te stub (komutlar parse edilir, loglanır); yol haritasına M5.5 olarak eklendi.
+- 2026-12-06 — Sonraki kilometre taşlarının komutları (novel, bg, battle, save_*, heal, give exp, camera, game_over, credits, emit) parse edilir, çalışırken uyarıyla atlanır.
+- 2026-12-06 — `camera` komutunun argümanları tasarımda tanımsız; şimdilik her argümanı kabul edip uyarıyla atlar.
+- 2026-12-06 — Komut adları ayrılmış kelime (konuşmacı adı olamaz); label'lar global, label sonu = script sonu.
+- 2026-12-06 — Atanmamış değişken `nil` (false/0/"" gibi); int/int bölme tam değilse float; `+` metinle birleştirir.
+- 2026-12-06 — `{var:...}` yorumlayıcıda yerine konur; diğer metin etiketlerini motor çizer. `{b}` kalın font yerine 1px kaydırarak iki kez çizilir.
+- 2026-12-06 — Mod yığını şimdilik sadeleştirilmiş: Explore + diyalog kutusu + ekran kararması `Game` içinde sabit öncelikle. Menu/Novel/Combat gelince gerçek yığına geçilecek.
+- 2026-12-06 — Diyalog kutusu en fazla 4 satır; fazlası uyarı loglar (sayfalama yok).
+- 2026-12-06 — Konuşmacı görünen adı M5'e kadar id'nin baş harfi büyük hali.
+- 2026-12-06 — Ekran kararması (`fade`) diyalogdan önce çizilir: siyah ekranda metin okunur.
+- 2026-12-06 — Oda değişince tüm ambiyans scriptleri durur (scriptle başlatılanlar dahil).
+- 2026-12-06 — `GameState` (data crate) M3'te bellekte; parti sırası artık buradan okunur. F2 `state.party`'yi döndürür ve `allow_leader_switch`'e uyar.
+- 2026-12-06 — Animasyonlu portreler (§5.3 `.sprite.ron`) henüz yok; düz PNG portre + `neutral.png` yedeği var.

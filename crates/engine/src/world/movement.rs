@@ -109,6 +109,11 @@ impl Mover {
         true
     }
 
+    /// The tile being left, while a step is in progress.
+    pub fn step_from(&self) -> Option<(i32, i32)> {
+        self.step.map(|s| s.from)
+    }
+
     /// `(progress 0..1, duration)` of the step in progress.
     pub fn step_state(&self) -> Option<(f32, f32)> {
         self.step.map(|s| (s.progress, s.duration))

@@ -31,6 +31,13 @@ pub struct GameConfig {
     pub party: Vec<String>,
     /// Whether the player may change the leader from the menu.
     pub allow_leader_switch: bool,
+    /// Emotions characters can have (DESIGN.md §3).
+    pub emotions: Vec<String>,
+    /// Dialogue font, relative to `assets/fonts/`. Missing → built-in font
+    /// (ASCII only) and a warning.
+    pub font: String,
+    /// Dialogue typing speed, characters per second.
+    pub text_speed: f32,
     /// Seconds to walk one tile.
     pub walk_step_time: f32,
     /// Seconds to run one tile (Shift held).
@@ -49,6 +56,11 @@ impl Default for GameConfig {
             start_spawn: "start".to_string(),
             party: Vec::new(),
             allow_leader_switch: true,
+            emotions: ["neutral", "happy", "sad", "angry"]
+                .map(String::from)
+                .to_vec(),
+            font: String::new(),
+            text_speed: 40.0,
             walk_step_time: 0.2,
             run_step_time: 0.1,
             tap_threshold: 0.08,

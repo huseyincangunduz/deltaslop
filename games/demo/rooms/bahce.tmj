@@ -11,7 +11,7 @@
  "tilewidth": 32,
  "tileheight": 32,
  "nextlayerid": 6,
- "nextobjectid": 4,
+ "nextobjectid": 11,
  "tilesets": [
   {
    "firstgid": 1,
@@ -361,11 +361,11 @@
     1,
     1,
     1,
-    1,
-    1,
-    1,
-    1,
-    1,
+    3,
+    3,
+    3,
+    3,
+    3,
     1,
     3,
     3,
@@ -391,7 +391,7 @@
     2,
     1,
     1,
-    1,
+    3,
     1,
     3,
     3,
@@ -413,11 +413,11 @@
     1,
     1,
     1,
-    1,
-    1,
-    1,
-    1,
-    1,
+    3,
+    3,
+    3,
+    3,
+    3,
     1,
     3,
     3,
@@ -1804,11 +1804,11 @@
     0,
     0,
     0,
-    0,
-    0,
-    0,
-    0,
-    0,
+    3,
+    3,
+    3,
+    3,
+    3,
     0,
     3,
     3,
@@ -1834,7 +1834,7 @@
     0,
     0,
     0,
-    0,
+    3,
     0,
     3,
     3,
@@ -1856,11 +1856,11 @@
     0,
     0,
     0,
-    0,
-    0,
-    0,
-    0,
-    0,
+    3,
+    3,
+    3,
+    3,
+    3,
     0,
     3,
     3,
@@ -2041,6 +2041,272 @@
        "value": "kapi_ici"
       }
      ]
+    },
+    {
+     "id": 4,
+     "name": "deniz",
+     "type": "",
+     "x": 448,
+     "y": 192,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "deniz"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "npc"
+      },
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "deniz-default"
+      },
+      {
+       "name": "facing",
+       "type": "string",
+       "value": "left"
+      },
+      {
+       "name": "on_interact",
+       "type": "string",
+       "value": "deniz_konus"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "cinar",
+     "type": "",
+     "x": 544,
+     "y": 192,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "cinar"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "npc"
+      },
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "cinar-default"
+      },
+      {
+       "name": "facing",
+       "type": "string",
+       "value": "down"
+      },
+      {
+       "name": "on_interact",
+       "type": "string",
+       "value": "cinar_konus"
+      },
+      {
+       "name": "ambient",
+       "type": "string",
+       "value": "cinar_volta"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "tabela",
+     "type": "",
+     "x": 320,
+     "y": 288,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "tabela"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "sign"
+      },
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "tabela-default"
+      },
+      {
+       "name": "solid",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "on_interact",
+       "type": "string",
+       "value": "tabela"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "gelecek_tabelasi",
+     "type": "",
+     "x": 256,
+     "y": 480,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "gelecek_tabelasi"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "sign"
+      },
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "tabela-default"
+      },
+      {
+       "name": "solid",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "on_interact",
+       "type": "string",
+       "value": "gelecek"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "name": "gol_kenari",
+     "type": "",
+     "x": 224,
+     "y": 352,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "gol_kenari"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "trigger"
+      },
+      {
+       "name": "on_enter",
+       "type": "string",
+       "value": "gol_kenari"
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "name": "cit",
+     "type": "",
+     "x": 608,
+     "y": 416,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "cit"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "decor"
+      },
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "cit-default"
+      },
+      {
+       "name": "solid",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "condition",
+       "type": "string",
+       "value": "not has_item(\"anahtar\")"
+      },
+      {
+       "name": "on_touch",
+       "type": "string",
+       "value": "cit_kilitli"
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "name": "sandik",
+     "type": "",
+     "x": 672,
+     "y": 416,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "sandik"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "item"
+      },
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "sandik-default"
+      },
+      {
+       "name": "solid",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "on_interact",
+       "type": "string",
+       "value": "sandik"
+      }
+     ]
     }
    ]
   }
@@ -2050,6 +2316,11 @@
    "name": "music",
    "type": "string",
    "value": "bahce"
+  },
+  {
+   "name": "on_load",
+   "type": "string",
+   "value": "bahce_yuklendi"
   }
  ]
 }

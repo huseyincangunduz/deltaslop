@@ -19,4 +19,5 @@ log = "0.4.35"
 env_logger = "0.11.12"
 
 data = { path = "crates/data" }
+story = { path = "crates/story" }
 engine = { path = "crates/engine" }

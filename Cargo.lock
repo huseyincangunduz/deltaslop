@@ -156,6 +156,7 @@ dependencies = [
  "ron",
  "serde",
  "serde_json",
+ "story",
  "thiserror",
 ]
 
@@ -166,6 +167,7 @@ dependencies = [
  "data",
  "log",
  "macroquad",
+ "story",
 ]
 
 [[package]]
@@ -583,6 +585,11 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 [[package]]
 name = "story"
 version = "0.1.0"
+dependencies = [
+ "data",
+ "log",
+ "thiserror",
+]
 
 [[package]]
 name = "syn"

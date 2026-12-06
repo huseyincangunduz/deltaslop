@@ -190,12 +190,13 @@ Duygu **yalnızca anlatıya aittir**: portreleri, boydan görselleri ve diyalogl
 |---|---|---|
 | `id` | string | Oda içinde benzersiz |
 | `kind` | enum | `npc`, `item`, `sign`, `door`, `trigger`, `save_point`, `decor`, `spawn`. Yazılmazsa Tiled'ın **Class** alanı kullanılır, o da boşsa `decor` |
-| `sprite` | string | `kel-default` gibi sprite referansı |
+| `sprite` | string | `kel-default` gibi sprite referansı. Sprite'ı olan obje haritada çizilir ve `move`/`face` ile hareket ettirilebilir. `npc` türü her zaman geçilmez, diğerleri `solid` ise. Z ile konuşulan NPC oyuncuya döner |
 | `solid` | bool | Çarpışma |
 | `on_interact` | string | Z ile etkileşimde çağrılacak story label'ı |
 | `on_enter` | string | Alana girince (trigger) |
-| `on_touch` | string | Değince (örn. düşman sprite'ı → savaş) |
-| `condition` | string | İfade; false ise obje yok sayılır (örn. `not flags.kapi_acik`) |
+| `on_touch` | string | Değince: oyuncu objeye doğru yürümeye çalışınca veya üstüne basınca (örn. düşman sprite'ı → savaş) |
+| `condition` | string | İfade; false ise obje yok sayılır: çizilmez, çarpışmaz, etkileşmez (örn. `not flags.kapi_acik`). İçinde `room.*` objenin kendisini gösterir. Her karede değerlendirilir |
+| `interact_through` | bool | Z ile etkileşimde bir kare ötesine de bakılır (tezgah) |
 | `target_room`, `target_spawn` | string | `door` için. `target_spawn` = hedef odadaki bir `spawn` objesinin `id`'si. Kapı, oyuncu kapının karesine **adım atınca** tetiklenir |
 | `facing` | enum | `spawn` için, varsayılan `down`: karakterlerin doğduğunda baktığı yön |
 | `ambient` | string | Oda yüklenince ambiyans kanalında başlayan label (§2.3) |
@@ -310,7 +311,9 @@ label haydut_savasi:
 - Girinti 4 boşluk (tab hatası açıkça raporlanır, satır/sütun ile).
 - `#` yorum. `#line:<id>` özel etiket: o satırın **çeviri anahtarı**.
 - `show <kar> <duygu>`: `novel:` bloğu içinde varsayılan olarak **boydan görsel** (fullbody), dışında **portre** gösterir. Açıkça seçmek için `show <kar> fullbody <duygu>` / `show <kar> portrait <duygu>`.
-- Karakter konuşması: `<karakter_id> "metin"`. `narrator` ve `sign` özel konuşmacılar (portresiz).
+- Karakter konuşması: `<karakter_id> "metin"`. `narrator` ve `sign` özel konuşmacılar (portresiz). Komut adları (`show`, `music`, `move`...) ayrılmış kelimedir, karakter adı olamaz.
+- Label'lar tüm dosyalarda **global**dir; aynı ad iki kez tanımlanamaz. Bir label'ın sonuna gelindiğinde script biter (bir sonraki label'a geçilmez); `call` ile çağrıldıysa çağırana döner.
+- `show <kar>` duygu yazılmadan kullanılırsa karakterin o anki duygusu (`emotion`) gösterilir.
 - **ID'ler** (oda, spawn, label, müzik, eşya, karakter, encounter...) tırnaksız yazılır: harf, rakam ve `_` içerebilir (örn. `battle_01`). ID'nin sayı olması gerekmez. Tırnaklı yazım (`"battle_01"`) da kabul edilir. Tırnaklı string olarak yalnızca konuşma ve menü metinleri yazılır.
 - Metin içi biçimlendirme: `{b}kalın{/b}`, `{shake}titreyen{/shake}`, `{w=0.5}` (bekle), `{color=red}...{/color}`, `{var:flags.isim}`.
 
@@ -337,6 +340,8 @@ Küçük bir ifade dili: `and or not == != < <= > >= + - * /`, sayılar, string,
 - `money`, `item.count("anahtar")`, `has_item("anahtar")`
 - `room.<alan>` — çağıran objenin kalıcı durumu. Label bir objeden çağrılmadıysa (`jump`, hook, konsol) `room.*` kullanımı **hatadır**: `dosya:satır:sütun` ile raporlanır ve o script durdurulur. Oyun çökmez.
 - `lang` — aktif dil
+- `party.<kar>.emotion`, `party.<kar>.outfit`, `party.<kar>.in_party`
+- Atanmamış değişken `nil`'dir: `false`, `0` ve `""` gibi davranır (`flags.yok == false` doğrudur). Tam sayı bölmesi tam çıkmazsa ondalık olur (`7 / 2 == 3.5`). `"a" + 1` metin birleştirir.
 
 ### 6.5 Global olay kancaları
 `story/_hooks.story` içinde (opsiyonel):
@@ -355,7 +360,9 @@ Kanca yoksa motor varsayılan davranışı uygular.
 
 ### 6.6 Uygulama notları
 - Pipeline: **lexer → parser → AST → (doğrulama) → tree-walking interpreter**. Bytecode şimdilik gereksiz.
-- Interpreter **coroutine gibi** çalışır: `say`, `wait`, `menu`, `battle` gibi komutlarda duraklar, motor cevap verince devam eder.
+- Interpreter **coroutine gibi** çalışır: `say`, `wait`, `menu`, `move`, `fade` gibi komutlarda duraklar, motor cevap verince devam eder. `teleport`, `show`, `face` beklemez.
+- Çalışma anı hatası (ör. sıfıra bölme) yalnızca o scripti durdurur, konumla loglanır. Bir karede bekleme olmadan 10.000 adımı aşan script (sonsuz döngü) durdurulur.
+- `move` çarpışmayı yok sayar (önce yatay, sonra dikey yürür); aynı karaktere yeni bir `move` verilirse eskisi iptal edilir. `teleport` kendiliğinden kararma yapmaz, gerekirse `fade out/in` ile sarılır.
 - `deltaslop check` → tanımsız label, olmayan karakter/eşya/oda, eksik çeviri, duplicate `#line` id'leri raporlar.
 - Hata mesajları dosya:satır:sütun + insanca açıklama içermeli.
 
@@ -427,6 +434,7 @@ Her adım **çalışan bir şeyle** bitmeli. Bir sonrakine geçmeden önce kabul
 | **M3** | `.story` lexer/parser/interpreter + diyalog kutusu + portre + menu | §6.1 örneği (savaş hariç) çalışıyor; parser'ın birim testleri var. Not: `set`, `give`, `emotion`, `room.*` bu aşamada bellekteki geçici bir duruma yazar; kalıcılık ve kayıt M4'te gelir |
 | **M4** | GlobalState, envanter, para, oda kalıcı durumu, kayıt/yükleme + save modları | Para topla → kaydet → kapat → yükle → para duruyor |
 | **M5** | Çeviri sistemi + yerelleştirilmiş assetler + `lang-extract` | Oyun içinden tr↔en geçince metin ve tabela görseli değişiyor |
+| **M5.5** | Ses: `music`, `sfx`, `stop music`, oda `music` property'si | Odalar arası geçişte müzik değişiyor, efekt çalıyor |
 | **M6** | `Novel` modu, hook'lar, game over | Varsayılan ve override edilmiş game over çalışıyor |
 | **M7** | Savaş v1 (`docs/COMBAT.md`'deki **sabit kararlar** kadarı) | Demo'da bir düşmanla baştan sona savaş, win/lose script'e dönüyor |
 | **M8** | `deltaslop pack` + `deltaslop check`, debug konsolu | `.pak` ile oyun açılıyor; `check` hatalı scriptte satır numarası veriyor |

@@ -1,21 +1,30 @@
-//! `Explore` mode: walking around a room on the grid.
+//! `Explore` mode: walking around a room on the grid, NPCs, triggers and
+//! scripted movement.
+//!
+//! Explore does not run scripts itself. It reports what happened
+//! ([`WorldEvent`]) and carries out world commands (`teleport`, `move`,
+//! `face`) for the game loop, which owns the interpreter.
 
 pub mod camera;
+mod draw;
 pub mod movement;
 pub mod party;
+pub mod script_walk;
 
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
-use data::room::{DoorTarget, TileLayer};
-use data::{CharacterDef, Dir, GameConfig, ObjectKind, Room};
+use data::room::DoorTarget;
+use data::{CharacterDef, Dir, GameConfig, GameState, ObjectKind, Room, RoomObject};
 use macroquad::prelude::*;
+use story::ast::{Expr, MoveTarget};
+use story::eval::{eval, Scope};
+use story::{ObjectRef, ThreadId};
 
-use crate::assets::{draw_missing, TextureCache};
+use crate::assets::TextureCache;
 use crate::input::{Action, InputState};
-use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
-use crate::sprites::{draw_character, SpriteCache};
-use camera::camera_origin;
-use movement::{DirInput, StepTiming};
+use crate::sprites::SpriteCache;
+use movement::{DirInput, Mover, StepTiming};
 use party::{AnimClock, PartyMovers};
 
 /// Length of the fade out and of the fade in when going through a door.
@@ -23,18 +32,48 @@ const FADE_TIME: f32 = 0.15;
 /// Size, in tiles, of the empty room shown when a room fails to load.
 const FALLBACK_ROOM_SIZE: (u32, u32) = (20, 15);
 
-/// A party member as shown on the map. `Explore::members[i]` stands in
+/// Something the game loop must react to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WorldEvent {
+    /// Run a label on the main channel (interaction, trigger, `on_load`).
+    RunMain {
+        label: String,
+        object: Option<ObjectRef>,
+    },
+    /// A new room is shown: stop old ambient scripts, start these.
+    RoomEntered {
+        on_load: Option<String>,
+        ambient: Vec<(String, Option<ObjectRef>)>,
+    },
+    /// A scripted `move` finished.
+    MoveDone(ThreadId),
+}
+
+/// A party member on the map. `Explore::members[i]` stands in
 /// `Explore::movers.slots[i]`; index 0 is the leader.
 struct Member {
-    def: CharacterDef,
-    outfit: String,
+    id: String,
+    sprite: String,
     anim: AnimClock,
 }
 
-impl Member {
-    fn sprite_name(&self) -> String {
-        self.def.sprite_name(&self.outfit)
-    }
+/// A room object with a `sprite` property: drawn, and can be moved by scripts.
+struct Npc {
+    mover: Mover,
+    anim: AnimClock,
+    sprite: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Actor {
+    Slot(usize),
+    Npc(String),
+}
+
+struct ScriptWalk {
+    thread: ThreadId,
+    actor: Actor,
+    steps: VecDeque<Dir>,
 }
 
 enum Transition {
@@ -51,13 +90,25 @@ pub struct Explore {
     tileset_textures: Vec<Option<Texture2D>>,
     textures: TextureCache,
     sprites: SpriteCache,
+    defs: HashMap<String, CharacterDef>,
     members: Vec<Member>,
     movers: PartyMovers,
+    npcs: HashMap<String, Npc>,
+    /// Parsed `condition` properties, by object id.
+    conditions: HashMap<String, Expr>,
+    /// Objects whose condition is false this frame.
+    hidden: HashSet<String>,
+    /// Conditions that failed to evaluate; warned once.
+    broken_conditions: HashSet<String>,
+    walks: Vec<ScriptWalk>,
     transition: Option<Transition>,
+    /// Object whose `on_touch` already fired for the current bump.
+    touched: Option<String>,
+    events: Vec<WorldEvent>,
 }
 
 impl Explore {
-    pub fn new(game_dir: &Path, config: &GameConfig) -> Self {
+    pub fn new(game_dir: &Path, config: &GameConfig, state: &mut GameState) -> Self {
         let room = load_room(game_dir, &config.start_room, config.tile_size).unwrap_or_else(|| {
             Room::empty(
                 &config.start_room,
@@ -78,42 +129,81 @@ impl Explore {
             tileset_textures: Vec::new(),
             textures: TextureCache::default(),
             sprites: SpriteCache::new(game_dir),
-            members: load_members(game_dir, &config.party),
+            defs: HashMap::new(),
+            members: Vec::new(),
             movers: PartyMovers::new(1, (0, 0), Dir::Down),
+            npcs: HashMap::new(),
+            conditions: HashMap::new(),
+            hidden: HashSet::new(),
+            broken_conditions: HashSet::new(),
+            walks: Vec::new(),
             transition: None,
+            touched: None,
+            events: Vec::new(),
         };
-        explore.movers = PartyMovers::new(explore.members.len(), (0, 0), Dir::Down);
-        explore.preload_sprites();
+        explore.sync_party(state);
         explore.enter_room(room, &config.start_spawn);
         explore
     }
 
-    /// Loads every member's sprite so drawing never has to.
-    fn preload_sprites(&mut self) {
-        for m in &self.members {
-            self.sprites.get(&m.sprite_name(), &mut self.textures);
-        }
+    // ---- Party ----
+
+    fn def(&mut self, id: &str) -> &CharacterDef {
+        let game_dir = &self.game_dir;
+        // `entry().or_insert_with` loads each character file once.
+        self.defs.entry(id.to_string()).or_insert_with(|| {
+            CharacterDef::load(game_dir, id).unwrap_or_else(|e| {
+                log::error!("{e}");
+                CharacterDef::fallback(id)
+            })
+        })
     }
 
-    /// Makes the member with `id` the leader (slot 0); the others keep their
-    /// order. Unknown ids are ignored with a warning.
-    pub fn set_leader(&mut self, id: &str) {
-        match self.members.iter().position(|m| m.def.id == id) {
-            Some(i) => {
-                let m = self.members.remove(i);
-                self.members.insert(0, m);
+    /// Makes the shown party match `state.party` (join, leave, leader,
+    /// outfit). New characters get their starting outfit from their file.
+    fn sync_party(&mut self, state: &mut GameState) {
+        for id in state.party.clone() {
+            if !state.members.contains_key(&id) {
+                let outfit = self.def(&id).outfit.clone();
+                state.member_mut(&id).outfit = outfit;
             }
-            None => log::warn!("'{id}' partide değil / not in the party"),
         }
+        let wanted: Vec<(String, String)> = state
+            .party
+            .iter()
+            .map(|id| {
+                let outfit = state
+                    .members
+                    .get(id)
+                    .map(|m| m.outfit.clone())
+                    .unwrap_or_default();
+                (id.clone(), outfit)
+            })
+            .collect();
+        let same = wanted.len() == self.members.len()
+            && wanted.iter().zip(&self.members).all(|((id, outfit), m)| {
+                *id == m.id && m.sprite == self.defs[id].sprite_name(outfit)
+            });
+        if same {
+            return;
+        }
+        let mut old: HashMap<String, AnimClock> =
+            self.members.drain(..).map(|m| (m.id, m.anim)).collect();
+        for (id, outfit) in wanted {
+            let sprite = self.def(&id).sprite_name(&outfit);
+            self.sprites.get(&sprite, &mut self.textures);
+            self.members.push(Member {
+                anim: old.remove(&id).unwrap_or_default(),
+                id,
+                sprite,
+            });
+        }
+        self.movers.resize(self.members.len());
     }
 
-    /// Debug (F2): the next member becomes the leader, cycling through everyone.
-    fn cycle_leader(&mut self) {
-        self.members.rotate_left(1);
-        log::info!("lider / leader: {}", self.members[0].def.id);
-    }
+    // ---- Rooms ----
 
-    /// Switches to `room` and places the player on `spawn`.
+    /// Switches to `room` and places the party on `spawn`.
     fn enter_room(&mut self, room: Room, spawn: &str) {
         let (tile, facing) = room.spawn(spawn).unwrap_or_else(|| {
             log::warn!(
@@ -123,7 +213,29 @@ impl Explore {
             ((0, 0), Dir::Down)
         });
         self.movers.teleport(tile, facing);
+        // Walks of the old room's actors can never finish; release their scripts.
+        for w in self.walks.drain(..) {
+            self.events.push(WorldEvent::MoveDone(w.thread));
+        }
         self.set_room(room);
+        let on_load = self.room.properties_str("on_load");
+        let ambient = self.room_ambient();
+        self.events
+            .push(WorldEvent::RoomEntered { on_load, ambient });
+    }
+
+    /// Ambient labels of the room and its objects.
+    pub fn room_ambient(&self) -> Vec<(String, Option<ObjectRef>)> {
+        let mut out = Vec::new();
+        if let Some(label) = self.room.properties_str("ambient") {
+            out.push((label, None));
+        }
+        for o in &self.room.objects {
+            if let Some(label) = o.prop("ambient") {
+                out.push((label.to_string(), Some(self.object_ref(o))));
+            }
+        }
+        out
     }
 
     fn set_room(&mut self, room: Room) {
@@ -132,59 +244,225 @@ impl Explore {
             .iter()
             .map(|ts| self.textures.get(&ts.image))
             .collect();
+
+        self.conditions.clear();
+        self.broken_conditions.clear();
+        for o in &room.objects {
+            if let Some(src) = o.prop("condition") {
+                let file = format!("{}/{} condition", room.id, o.id);
+                match story::parse_expr(&file, src) {
+                    Ok(e) => {
+                        self.conditions.insert(o.id.clone(), e);
+                    }
+                    Err(e) => log::warn!("{e} (koşul yok sayıldı / condition ignored)"),
+                }
+            }
+        }
+
+        self.npcs.clear();
+        for o in &room.objects {
+            if let Some(sprite) = o.prop("sprite") {
+                self.sprites.get(sprite, &mut self.textures);
+                self.npcs.insert(
+                    o.id.clone(),
+                    Npc {
+                        mover: Mover::new((o.rect.x, o.rect.y), o.facing()),
+                        anim: AnimClock::default(),
+                        sprite: sprite.to_string(),
+                    },
+                );
+            }
+        }
         self.room = room;
+        self.hidden.clear();
         log::info!("oda / room: {}", self.room.id);
     }
 
-    /// F5: reload the current room and its images from disk, keeping the
-    /// player where they stand.
-    pub fn reload(&mut self) {
-        self.textures.clear();
-        self.sprites.clear();
-        self.preload_sprites();
-        if let Some(room) = load_room(&self.game_dir, &self.room.id, self.expected_tile_size) {
-            self.set_room(room);
-        } else {
-            // Keep playing the old room; textures are reloaded below.
-            let room = std::mem::replace(&mut self.room, Room::empty("", 1, 1, 32));
-            self.set_room(room);
+    /// `teleport <room> <spawn>`. A room that fails to load is logged and
+    /// the party stays where it is.
+    pub fn teleport(&mut self, room: &str, spawn: &str) {
+        match load_room(&self.game_dir, room, self.expected_tile_size) {
+            Some(r) => self.enter_room(r, spawn),
+            None => log::warn!("teleport: oda '{room}' yüklenemedi / room could not be loaded"),
         }
     }
 
-    pub fn update(&mut self, input: &InputState, dt: f32) {
-        if input.pressed(Action::Reload) {
-            self.reload();
+    /// F5: reload the room, images and character files from disk, keeping
+    /// everyone where they stand.
+    pub fn reload(&mut self, state: &mut GameState) {
+        self.textures.clear();
+        self.sprites.clear();
+        self.defs.clear();
+        self.members.clear();
+        self.sync_party(state);
+        let positions: HashMap<String, (Mover, AnimClock)> = self
+            .npcs
+            .drain()
+            .map(|(id, n)| (id, (n.mover, n.anim)))
+            .collect();
+        let room = load_room(&self.game_dir, &self.room.id, self.expected_tile_size)
+            .unwrap_or_else(|| std::mem::replace(&mut self.room, Room::empty("", 1, 1, 32)));
+        self.set_room(room);
+        for (id, (mover, anim)) in positions {
+            if let Some(n) = self.npcs.get_mut(&id) {
+                n.mover = mover;
+                n.anim = anim;
+            }
         }
-        if input.pressed(Action::CycleLeader) {
-            self.cycle_leader();
+    }
+
+    fn object_ref(&self, o: &RoomObject) -> ObjectRef {
+        ObjectRef {
+            room: self.room.id.clone(),
+            object: o.id.clone(),
         }
+    }
+
+    // ---- Scripted actions ----
+
+    fn actor(&self, who: &str) -> Option<Actor> {
+        if let Some(i) = self.members.iter().position(|m| m.id == who) {
+            return Some(Actor::Slot(i));
+        }
+        self.npcs
+            .contains_key(who)
+            .then(|| Actor::Npc(who.to_string()))
+    }
+
+    fn actor_mover(&mut self, actor: &Actor) -> Option<&mut Mover> {
+        match actor {
+            Actor::Slot(i) => self.movers.slots.get_mut(*i),
+            Actor::Npc(id) => self.npcs.get_mut(id).map(|n| &mut n.mover),
+        }
+    }
+
+    /// `move <who> ...`. Finishes with [`WorldEvent::MoveDone`].
+    pub fn script_move(&mut self, thread: ThreadId, who: &str, target: &MoveTarget) {
+        let Some(actor) = self.actor(who) else {
+            log::warn!("move: '{who}' bu odada yok / not in this room");
+            self.events.push(WorldEvent::MoveDone(thread));
+            return;
+        };
+        // A new move replaces an unfinished one for the same actor (e.g. an
+        // ambient walk restarted after a conversation); its script is released.
+        let events = &mut self.events;
+        self.walks.retain(|w| {
+            let same = w.actor == actor;
+            if same {
+                events.push(WorldEvent::MoveDone(w.thread));
+            }
+            !same
+        });
+        let from = self.actor_mover(&actor).map_or((0, 0), |m| m.tile);
+        self.walks.push(ScriptWalk {
+            thread,
+            actor,
+            steps: script_walk::steps(from, target),
+        });
+    }
+
+    /// `face <who> <dir>`.
+    pub fn face(&mut self, who: &str, dir: Dir) {
+        match self.actor(who) {
+            Some(actor) => {
+                if let Some(m) = self.actor_mover(&actor) {
+                    m.facing = dir;
+                }
+            }
+            None => log::warn!("face: '{who}' bu odada yok / not in this room"),
+        }
+    }
+
+    fn update_walks(&mut self) {
+        let walk = self.timing.walk;
+        let mut walks = std::mem::take(&mut self.walks);
+        walks.retain_mut(|w| {
+            let moving = self.actor_mover(&w.actor).is_none_or(|m| m.is_moving());
+            if moving {
+                return true;
+            }
+            let Some(dir) = w.steps.pop_front() else {
+                self.events.push(WorldEvent::MoveDone(w.thread));
+                return false;
+            };
+            match &w.actor {
+                Actor::Slot(0) => self.movers.script_step(dir, walk),
+                actor => {
+                    if let Some(m) = self.actor_mover(actor) {
+                        let (dx, dy) = dir.delta();
+                        let to = (m.tile.0 + dx, m.tile.1 + dy);
+                        m.follow_to(to, walk, 0.0);
+                    }
+                }
+            }
+            true
+        });
+        // Walks started during this update (none today) would be in self.walks.
+        walks.append(&mut self.walks);
+        self.walks = walks;
+    }
+
+    // ---- Per frame ----
+
+    /// One frame. `control` is false while a script, dialogue or fade has
+    /// the player's input. Returns what happened.
+    pub fn update(
+        &mut self,
+        input: &InputState,
+        dt: f32,
+        control: bool,
+        state: &mut GameState,
+    ) -> Vec<WorldEvent> {
+        self.sync_party(state);
+        self.update_conditions(state);
 
         match &mut self.transition {
             Some(Transition::FadeOut { t, target }) => {
                 *t += dt;
                 if *t >= FADE_TIME {
                     let target = target.clone();
-                    self.go_through_door(&target);
+                    self.teleport(&target.room, &target.spawn);
                     self.transition = Some(Transition::FadeIn { t: 0.0 });
                 }
-                return;
+                return std::mem::take(&mut self.events);
             }
             Some(Transition::FadeIn { t }) => {
                 *t += dt;
                 if *t >= FADE_TIME {
                     self.transition = None;
                 }
-                return;
+                return std::mem::take(&mut self.events);
             }
             None => {}
         }
 
-        let room = &self.room;
-        let blocked = |x, y| room.is_blocked(x, y);
-        let arrived = self
-            .movers
-            .update(dir_input(input), &self.timing, dt, &blocked);
+        let dir_in = if control {
+            dir_input(input)
+        } else {
+            DirInput::default()
+        };
+        let (room, npcs, hidden) = (&self.room, &self.npcs, &self.hidden);
+        let blocked = |x, y| is_blocked(room, npcs, hidden, x, y);
+        let arrived = self.movers.update(dir_in, &self.timing, dt, &blocked);
+        for npc in self.npcs.values_mut() {
+            npc.mover.advance(dt);
+        }
+        self.update_walks();
+        self.update_anims(dt);
 
+        if control {
+            if let Some(tile) = arrived {
+                self.on_arrive(tile);
+            }
+            self.check_touch(dir_in);
+            if input.pressed(Action::Confirm) && !self.movers.leader().is_moving() {
+                self.interact();
+            }
+        }
+        std::mem::take(&mut self.events)
+    }
+
+    fn update_anims(&mut self, dt: f32) {
         for (member, mover) in self.members.iter_mut().zip(&self.movers.slots) {
             // Play the walk cycle faster when the step is shorter (running).
             let speed = mover
@@ -192,60 +470,142 @@ impl Explore {
                 .map_or(1.0, |(_, duration)| self.timing.walk / duration);
             member.anim.update(dt, mover.is_walking(), speed);
         }
+        for npc in self.npcs.values_mut() {
+            npc.anim.update(dt, npc.mover.is_moving(), 1.0);
+        }
+    }
 
-        if let Some((x, y)) = arrived {
-            let door = self.room.objects_at(x, y).find_map(|o| o.door_target());
-            if let Some(target) = door {
-                self.transition = Some(Transition::FadeOut { t: 0.0, target });
+    fn update_conditions(&mut self, state: &GameState) {
+        self.hidden.clear();
+        for (id, expr) in &self.conditions {
+            let obj = ObjectRef {
+                room: self.room.id.clone(),
+                object: id.clone(),
+            };
+            let scope = Scope {
+                state,
+                object: Some(&obj),
+            };
+            match eval(expr, &scope) {
+                Ok(v) if !v.truthy() => {
+                    self.hidden.insert(id.clone());
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    if self.broken_conditions.insert(id.clone()) {
+                        log::warn!("{}/{} condition: {e}", self.room.id, id);
+                    }
+                }
             }
         }
     }
 
-    fn go_through_door(&mut self, target: &DoorTarget) {
-        match load_room(&self.game_dir, &target.room, self.expected_tile_size) {
-            Some(room) => self.enter_room(room, &target.spawn),
-            None => log::warn!(
-                "kapı hedefi '{}' yüklenemedi, odada kalınıyor / door target could not be loaded, staying",
-                target.room
-            ),
+    /// Active objects covering a tile (NPCs by where they stand now).
+    fn active_objects_at(&self, tx: i32, ty: i32) -> Vec<&RoomObject> {
+        self.room
+            .objects
+            .iter()
+            .filter(|o| !self.hidden.contains(&o.id))
+            .filter(|o| match self.npcs.get(&o.id) {
+                Some(npc) => npc.mover.tile == (tx, ty),
+                None => o.rect.contains(tx, ty),
+            })
+            .collect()
+    }
+
+    fn run(&mut self, label: &str, o: &RoomObject) {
+        self.events.push(WorldEvent::RunMain {
+            label: label.to_string(),
+            object: Some(self.object_ref(o)),
+        });
+    }
+
+    fn on_arrive(&mut self, (x, y): (i32, i32)) {
+        let objects: Vec<RoomObject> = self.active_objects_at(x, y).into_iter().cloned().collect();
+        if let Some(target) = objects.iter().find_map(|o| o.door_target()) {
+            self.transition = Some(Transition::FadeOut { t: 0.0, target });
+            return;
+        }
+        for o in &objects {
+            for prop in ["on_enter", "on_touch"] {
+                if let Some(label) = o.prop(prop) {
+                    self.run(label, o);
+                }
+            }
         }
     }
 
-    /// Draws into the virtual screen.
-    pub fn draw(&self, debug: bool) {
-        let ts = self.room.tile_size as f32;
-        let (px, py) = self.movers.leader().position();
-        let (rw, rh) = self.room.pixel_size();
-        let origin = camera_origin(
-            (px * ts + ts / 2.0, py * ts + ts / 2.0),
-            (rw as f32, rh as f32),
-            (VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32),
-        );
+    /// Bumping into an `on_touch` object fires it once per bump.
+    fn check_touch(&mut self, dir_in: DirInput) {
+        let leader = self.movers.leader();
+        if leader.is_moving() || dir_in.dir != Some(leader.facing) {
+            self.touched = None;
+            return;
+        }
+        let (fx, fy) = leader.facing_tile();
+        let hit = self
+            .active_objects_at(fx, fy)
+            .into_iter()
+            .find(|o| o.prop("on_touch").is_some())
+            .cloned();
+        match hit {
+            Some(o) if self.touched.as_deref() != Some(o.id.as_str()) => {
+                self.touched = Some(o.id.clone());
+                if let Some(label) = o.prop("on_touch") {
+                    self.run(label, &o);
+                }
+            }
+            Some(_) => {}
+            None => self.touched = None,
+        }
+    }
 
-        for layer in &self.room.layers_below {
-            self.draw_layer(layer, origin);
+    /// Z: talk to / use what the leader faces. `interact_through` objects
+    /// (counters) let the check reach one tile further.
+    fn interact(&mut self) {
+        let leader = self.movers.leader();
+        let facing = leader.facing;
+        let (dx, dy) = facing.delta();
+        let (fx, fy) = leader.facing_tile();
+        let mut target = self.find_interactable(fx, fy);
+        if target.is_none()
+            && self
+                .active_objects_at(fx, fy)
+                .iter()
+                .any(|o| data::room::prop_bool(&o.properties, "interact_through"))
+        {
+            target = self.find_interactable(fx + dx, fy + dy);
         }
-        self.draw_party(origin);
-        for layer in &self.room.layers_above {
-            self.draw_layer(layer, origin);
+        let Some(o) = target else {
+            return;
+        };
+        if let Some(npc) = self.npcs.get_mut(&o.id) {
+            if !npc.mover.is_moving() {
+                npc.mover.facing = script_walk::opposite(facing);
+            }
         }
-        if debug {
-            self.draw_debug_world(origin);
+        if let Some(label) = o.prop("on_interact") {
+            self.run(label, &o);
         }
-        self.draw_fade();
+    }
+
+    fn find_interactable(&self, x: i32, y: i32) -> Option<RoomObject> {
+        self.active_objects_at(x, y)
+            .into_iter()
+            .find(|o| o.prop("on_interact").is_some())
+            .cloned()
     }
 
     /// Lines for the F1 overlay.
     pub fn debug_lines(&self) -> Vec<String> {
         let leader = self.movers.leader();
         let (fx, fy) = leader.facing_tile();
-        let facing_obj = self
-            .room
-            .objects_at(fx, fy)
+        let facing_obj: Vec<&str> = self
+            .active_objects_at(fx, fy)
+            .iter()
             .map(|o| o.id.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let party: Vec<&str> = self.members.iter().map(|m| m.def.id.as_str()).collect();
+            .collect();
+        let party: Vec<&str> = self.members.iter().map(|m| m.id.as_str()).collect();
         vec![
             format!("room {}", self.room.id),
             format!("party {} (F2: leader)", party.join(" > ")),
@@ -254,153 +614,39 @@ impl Explore {
                 leader.tile,
                 leader.facing,
                 if facing_obj.is_empty() {
-                    "-"
+                    "-".to_string()
                 } else {
-                    &facing_obj
+                    facing_obj.join(", ")
                 }
             ),
         ]
     }
-
-    /// Draws only the tiles that are on screen.
-    fn draw_layer(&self, layer: &TileLayer, origin: (f32, f32)) {
-        let ts = self.room.tile_size as f32;
-        let (x0, x1) = visible_range(origin.0, ts, VIRTUAL_WIDTH as f32, self.room.width);
-        let (y0, y1) = visible_range(origin.1, ts, VIRTUAL_HEIGHT as f32, self.room.height);
-
-        for ty in y0..y1 {
-            for tx in x0..x1 {
-                let gid = layer.tiles[(ty * self.room.width + tx) as usize];
-                if gid == 0 {
-                    continue;
-                }
-                let x = tx as f32 * ts - origin.0;
-                let y = ty as f32 * ts - origin.1;
-                self.draw_tile(gid, x, y, ts);
-            }
-        }
-    }
-
-    fn draw_tile(&self, gid: u32, x: f32, y: f32, ts: f32) {
-        // The tileset that owns a gid is the one with the largest first_gid <= gid.
-        let owner = self
-            .room
-            .tilesets
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| t.first_gid <= gid)
-            .max_by_key(|(_, t)| t.first_gid);
-        let Some((i, tileset)) = owner else {
-            return draw_missing(x, y, ts, ts);
-        };
-        match (&self.tileset_textures[i], tileset.source_rect(gid)) {
-            (Some(tex), Some((sx, sy, sw, sh))) => draw_texture_ex(
-                tex,
-                x,
-                // Taller tiles grow upwards from the bottom of their cell, as in Tiled.
-                y + ts - sh as f32,
-                WHITE,
-                DrawTextureParams {
-                    source: Some(Rect::new(sx as f32, sy as f32, sw as f32, sh as f32)),
-                    ..Default::default()
-                },
-            ),
-            _ => draw_missing(x, y, ts, ts),
-        }
-    }
-
-    /// Draws the party sorted by height on screen, so whoever is lower
-    /// overlaps whoever is higher. On the same row the leader is on top.
-    fn draw_party(&self, origin: (f32, f32)) {
-        let ts = self.room.tile_size as f32;
-        let mut order: Vec<usize> = (0..self.members.len()).collect();
-        order.sort_by(|&a, &b| {
-            let ya = self.movers.slots[a].position().1;
-            let yb = self.movers.slots[b].position().1;
-            ya.total_cmp(&yb).then(b.cmp(&a))
-        });
-        for i in order {
-            let (member, mover) = (&self.members[i], &self.movers.slots[i]);
-            let (px, py) = mover.position();
-            draw_character(
-                self.sprites.loaded(&member.sprite_name()),
-                member.anim.walking(),
-                mover.facing,
-                member.anim.time,
-                (px * ts - origin.0).round(),
-                (py * ts - origin.1).round(),
-                ts,
-            );
-        }
-    }
-
-    fn draw_debug_world(&self, origin: (f32, f32)) {
-        let ts = self.room.tile_size as f32;
-        let w = self.room.width;
-        for (i, &blocked) in self.room.collision.iter().enumerate() {
-            if blocked {
-                let (tx, ty) = (i as u32 % w, i as u32 / w);
-                draw_rectangle(
-                    tx as f32 * ts - origin.0,
-                    ty as f32 * ts - origin.1,
-                    ts,
-                    ts,
-                    Color::new(1.0, 0.0, 0.0, 0.3),
-                );
-            }
-        }
-        for o in &self.room.objects {
-            let color = match o.kind {
-                ObjectKind::Door => YELLOW,
-                ObjectKind::Spawn => SKYBLUE,
-                _ if o.is_solid() => ORANGE,
-                _ => LIGHTGRAY,
-            };
-            let x = o.rect.x as f32 * ts - origin.0;
-            let y = o.rect.y as f32 * ts - origin.1;
-            draw_rectangle_lines(x, y, o.rect.w as f32 * ts, o.rect.h as f32 * ts, 2.0, color);
-            draw_text(&o.id, x + 2.0, y + 10.0, 12.0, color);
-        }
-    }
-
-    fn draw_fade(&self) {
-        let alpha = match &self.transition {
-            Some(Transition::FadeOut { t, .. }) => t / FADE_TIME,
-            Some(Transition::FadeIn { t }) => 1.0 - t / FADE_TIME,
-            None => return,
-        };
-        draw_rectangle(
-            0.0,
-            0.0,
-            VIRTUAL_WIDTH as f32,
-            VIRTUAL_HEIGHT as f32,
-            Color::new(0.0, 0.0, 0.0, alpha.clamp(0.0, 1.0)),
-        );
-    }
 }
 
-/// Loads the starting party's character files. An empty party gets one
-/// placeholder member so there is always someone to control.
-fn load_members(game_dir: &Path, ids: &[String]) -> Vec<Member> {
-    let ids: Vec<String> = if ids.is_empty() {
-        log::warn!("game.ron: 'party' boş / party is empty, using a placeholder");
-        vec!["player".to_string()]
-    } else {
-        ids.to_vec()
-    };
-    ids.iter()
-        .map(|id| {
-            let def = CharacterDef::load(game_dir, id).unwrap_or_else(|e| {
-                log::error!("{e}");
-                CharacterDef::fallback(id)
-            });
-            Member {
-                outfit: def.outfit.clone(),
-                def,
-                anim: AnimClock::default(),
+/// Tile collision + solid objects + NPCs (where they stand and where they
+/// are going). Hidden objects (condition false) never block.
+fn is_blocked(
+    room: &Room,
+    npcs: &HashMap<String, Npc>,
+    hidden: &HashSet<String>,
+    x: i32,
+    y: i32,
+) -> bool {
+    if room.is_tile_blocked(x, y) {
+        return true;
+    }
+    room.objects.iter().any(|o| {
+        if hidden.contains(&o.id) {
+            return false;
+        }
+        match npcs.get(&o.id) {
+            Some(npc) => {
+                (o.kind == ObjectKind::Npc || o.is_solid())
+                    && (npc.mover.tile == (x, y) || npc.mover.step_from() == Some((x, y)))
             }
-        })
-        .collect()
+            None => o.is_solid() && o.rect.contains(x, y),
+        }
+    })
 }
 
 /// Loads a room, logging instead of failing.
@@ -421,13 +667,6 @@ fn load_room(game_dir: &Path, id: &str, expected_tile_size: u32) -> Option<Room>
             None
         }
     }
-}
-
-/// Tile index range `[start, end)` visible on one axis.
-fn visible_range(origin: f32, tile: f32, view: f32, count: u32) -> (u32, u32) {
-    let start = (origin / tile).floor().max(0.0) as u32;
-    let end = ((origin + view) / tile).ceil().max(0.0) as u32;
-    (start.min(count), end.min(count))
 }
 
 /// Picks the most recently pressed held direction (shortest hold time).
@@ -454,13 +693,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn visible_range_clamps() {
-        assert_eq!(visible_range(0.0, 32.0, 640.0, 100), (0, 20));
-        assert_eq!(visible_range(16.0, 32.0, 640.0, 100), (0, 21));
-        assert_eq!(visible_range(-128.0, 32.0, 640.0, 12), (0, 12));
-    }
-
-    #[test]
     fn newest_direction_wins() {
         let mut input = InputState::default();
         input.update(0.1, |a| a == Action::Right);
@@ -468,5 +700,40 @@ mod tests {
         let d = dir_input(&input);
         assert_eq!(d.dir, Some(Dir::Up));
         assert_eq!(d.held_for, 0.0);
+    }
+
+    #[test]
+    fn hidden_and_npc_blocking() {
+        use data::room::{PropValue, TileRect};
+        let mut room = Room::empty("r", 5, 5, 32);
+        let obj = |id: &str, kind, x, solid| RoomObject {
+            id: id.into(),
+            kind,
+            rect: TileRect {
+                x,
+                y: 0,
+                w: 1,
+                h: 1,
+            },
+            properties: [("solid".to_string(), PropValue::Bool(solid))].into(),
+        };
+        room.objects.push(obj("kutu", ObjectKind::Decor, 1, true));
+        room.objects.push(obj("deniz", ObjectKind::Npc, 2, false));
+        let mut npcs = HashMap::new();
+        npcs.insert(
+            "deniz".to_string(),
+            Npc {
+                mover: Mover::new((3, 0), Dir::Down),
+                anim: AnimClock::default(),
+                sprite: String::new(),
+            },
+        );
+        let mut hidden = HashSet::new();
+        assert!(is_blocked(&room, &npcs, &hidden, 1, 0));
+        // The NPC blocks where it stands now, not where it was placed.
+        assert!(!is_blocked(&room, &npcs, &hidden, 2, 0));
+        assert!(is_blocked(&room, &npcs, &hidden, 3, 0));
+        hidden.insert("kutu".to_string());
+        assert!(!is_blocked(&room, &npcs, &hidden, 1, 0));
     }
 }

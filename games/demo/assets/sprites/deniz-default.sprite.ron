@@ -1,0 +1,14 @@
+// Placeholder sprite: 3 columns (stand, step L, step R) x 4 rows (down, left, right, up).
+(
+    frame_size: (32, 48),
+    animations: {
+        "idle_down": (row: 0, frames: [0], fps: 0),
+        "walk_down": (row: 0, frames: [1, 0, 2, 0], fps: 8),
+        "idle_left": (row: 1, frames: [0], fps: 0),
+        "walk_left": (row: 1, frames: [1, 0, 2, 0], fps: 8),
+        "idle_right": (row: 2, frames: [0], fps: 0),
+        "walk_right": (row: 2, frames: [1, 0, 2, 0], fps: 8),
+        "idle_up": (row: 3, frames: [0], fps: 0),
+        "walk_up": (row: 3, frames: [1, 0, 2, 0], fps: 8),
+    },
+)

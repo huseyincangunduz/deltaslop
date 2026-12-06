@@ -66,3 +66,50 @@ fn demo_party_characters_and_sprites_load() {
         }
     }
 }
+
+#[test]
+fn demo_scripts_parse_without_errors() {
+    let story_dir = demo_dir().join("story");
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(&story_dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "story") {
+            let src = std::fs::read_to_string(&path).unwrap();
+            files.push((path.display().to_string(), src));
+        }
+    }
+    assert!(!files.is_empty());
+    let (program, errors) = story::parse_files(&files);
+    assert!(errors.is_empty(), "{errors:#?}");
+
+    // Every label a room object or room property points to exists.
+    let dir = demo_dir();
+    for entry in std::fs::read_dir(dir.join("rooms")).unwrap() {
+        let path = entry.unwrap().path();
+        let id = path.file_stem().unwrap().to_str().unwrap().to_string();
+        let room = tiled::load_room(&dir, &id).unwrap();
+        for label in ["on_load", "ambient"]
+            .iter()
+            .filter_map(|p| room.properties_str(p))
+        {
+            assert!(
+                program.labels.contains_key(&label),
+                "{id}: no label {label}"
+            );
+        }
+        for o in &room.objects {
+            for prop in ["on_interact", "on_enter", "on_touch", "ambient"] {
+                if let Some(label) = o.prop(prop) {
+                    assert!(
+                        program.labels.contains_key(label),
+                        "{id}/{}: no label {label}",
+                        o.id
+                    );
+                }
+            }
+            if let Some(cond) = o.prop("condition") {
+                story::parse_expr("condition", cond).unwrap();
+            }
+        }
+    }
+}

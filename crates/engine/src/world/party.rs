@@ -35,6 +35,28 @@ impl PartyMovers {
         }
     }
 
+    /// Adds or removes slots so there are `n` (at least 1). New slots
+    /// appear on the last member's tile.
+    pub fn resize(&mut self, n: usize) {
+        let n = n.max(1);
+        let last = self.slots[self.slots.len() - 1].clone();
+        self.slots.truncate(n);
+        while self.slots.len() < n {
+            self.slots.push(Mover::new(last.tile, last.facing));
+        }
+    }
+
+    /// A scripted step of the leader, ignoring collision. Followers trail
+    /// as usual.
+    pub fn script_step(&mut self, dir: Dir, duration: f32) {
+        let before: Vec<(i32, i32)> = self.slots.iter().map(|m| m.tile).collect();
+        let (dx, dy) = dir.delta();
+        self.slots[0].follow_to((before[0].0 + dx, before[0].1 + dy), duration, 0.0);
+        for i in 1..self.slots.len() {
+            self.slots[i].follow_to(before[i - 1], duration, 0.0);
+        }
+    }
+
     /// One frame. Returns the tile the leader arrived on, if any.
     pub fn update(
         &mut self,
@@ -203,6 +225,30 @@ mod tests {
         let (lx, _) = p.slots[0].position();
         let (fx, _) = p.slots[1].position();
         assert!((lx - fx - 1.0).abs() < 1e-4, "leader {lx}, follower {fx}");
+    }
+
+    #[test]
+    fn script_step_ignores_walls_and_followers_trail() {
+        let wall = |_: i32, _: i32| true;
+        let mut p = PartyMovers::new(2, (0, 0), Dir::Down);
+        p.script_step(Dir::Right, 0.2);
+        for _ in 0..30 {
+            p.update(DirInput::default(), &T, DT, &wall);
+        }
+        p.script_step(Dir::Right, 0.2);
+        for _ in 0..30 {
+            p.update(DirInput::default(), &T, DT, &wall);
+        }
+        assert_eq!(tiles(&p), vec![(2, 0), (1, 0)]);
+    }
+
+    #[test]
+    fn resize_adds_on_last_tile() {
+        let mut p = PartyMovers::new(1, (3, 3), Dir::Left);
+        p.resize(3);
+        assert_eq!(tiles(&p), vec![(3, 3); 3]);
+        p.resize(0);
+        assert_eq!(p.slots.len(), 1);
     }
 
     #[test]

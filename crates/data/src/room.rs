@@ -93,6 +93,11 @@ pub struct DoorTarget {
 }
 
 impl RoomObject {
+    /// A string property, e.g. `on_interact`.
+    pub fn prop(&self, name: &str) -> Option<&str> {
+        prop_str(&self.properties, name).filter(|s| !s.is_empty())
+    }
+
     /// Blocks movement. Spawns never block, whatever their properties say.
     pub fn is_solid(&self) -> bool {
         self.kind != ObjectKind::Spawn && prop_bool(&self.properties, "solid")
@@ -199,6 +204,11 @@ impl Room {
         tx >= 0 && ty >= 0 && (tx as u32) < self.width && (ty as u32) < self.height
     }
 
+    /// Outside the map or a collision tile. Ignores objects.
+    pub fn is_tile_blocked(&self, tx: i32, ty: i32) -> bool {
+        !self.in_bounds(tx, ty) || self.collision[(ty as u32 * self.width + tx as u32) as usize]
+    }
+
     /// Whether a character may step onto this tile: outside the map,
     /// collision tiles and solid objects block.
     pub fn is_blocked(&self, tx: i32, ty: i32) -> bool {
@@ -227,6 +237,13 @@ impl Room {
             .iter()
             .find(|o| o.kind == ObjectKind::Spawn && o.id == id)
             .map(|o| ((o.rect.x, o.rect.y), o.facing()))
+    }
+
+    /// A non-empty string property of the room itself (`on_load`, `music`...).
+    pub fn properties_str(&self, name: &str) -> Option<String> {
+        prop_str(&self.properties, name)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
     }
 
     /// Size in pixels.

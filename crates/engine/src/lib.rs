@@ -1,9 +1,12 @@
-//! Engine runtime: window, virtual screen, input, explore mode.
+//! Engine runtime: window, virtual screen, input, modes and the game loop.
 
 pub mod assets;
+pub mod dialogue;
+pub mod game;
 pub mod input;
 pub mod screen;
 pub mod sprites;
+pub mod text;
 pub mod world;
 
 use std::path::PathBuf;
@@ -11,9 +14,9 @@ use std::path::PathBuf;
 use data::GameConfig;
 use macroquad::prelude::*;
 
+use game::Game;
 use input::{Action, InputState, KeyBindings};
 use screen::{VirtualScreen, VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
-use world::Explore;
 
 /// Window settings for a game. The window opens at 2× the virtual size.
 pub fn window_conf(game: &GameConfig) -> Conf {
@@ -28,30 +31,25 @@ pub fn window_conf(game: &GameConfig) -> Conf {
 }
 
 /// Main loop. Runs until the window is closed.
-pub async fn run(game_dir: PathBuf, game: GameConfig) {
-    log::info!("starting \"{}\"", game.title);
+pub async fn run(game_dir: PathBuf, config: GameConfig) {
+    log::info!("starting \"{}\"", config.title);
 
     let screen = VirtualScreen::new();
     let bindings = KeyBindings::default();
     let mut input = InputState::default();
-    let mut explore = Explore::new(&game_dir, &game);
-    let mut show_debug = false;
+    let mut game = Game::new(&game_dir, config);
 
     loop {
         // Clamp so a long stall (window drag, breakpoint) doesn't teleport anything.
         let dt = get_frame_time().min(0.1);
         input.update(dt, |a| bindings.is_down(a));
-
-        if input.pressed(Action::DebugOverlay) {
-            show_debug = !show_debug;
-        }
-        explore.update(&input, dt);
+        game.update(&input, dt);
 
         screen.begin();
         clear_background(BLACK);
-        explore.draw(show_debug);
-        if show_debug {
-            draw_debug_text(&input, &explore);
+        game.draw();
+        if game.show_debug {
+            draw_debug_text(&input, &game);
         }
         screen.present();
 
@@ -59,9 +57,9 @@ pub async fn run(game_dir: PathBuf, game: GameConfig) {
     }
 }
 
-fn draw_debug_text(input: &InputState, explore: &Explore) {
+fn draw_debug_text(input: &InputState, game: &Game) {
     let mut lines = vec![format!("FPS {}", get_fps())];
-    lines.extend(explore.debug_lines());
+    lines.extend(game.debug_lines());
 
     // Held actions, so the input layer can be checked by eye.
     let held: Vec<String> = Action::ALL

@@ -9,3 +9,4 @@ license.workspace = true
 macroquad.workspace = true
 data.workspace = true
 log.workspace = true
+story.workspace = true

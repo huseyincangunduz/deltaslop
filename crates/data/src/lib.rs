@@ -8,6 +8,7 @@ pub mod error;
 pub mod game_config;
 pub mod room;
 pub mod sprite;
+pub mod state;
 pub mod tiled;
 
 pub use character::CharacterDef;
@@ -15,3 +16,4 @@ pub use dir::Dir;
 pub use error::DataError;
 pub use game_config::GameConfig;
 pub use room::{ObjectKind, Room, RoomObject};
+pub use state::{GameState, Value};

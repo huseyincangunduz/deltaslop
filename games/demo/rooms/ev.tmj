@@ -11,7 +11,7 @@
  "tilewidth": 32,
  "tileheight": 32,
  "nextlayerid": 6,
- "nextobjectid": 4,
+ "nextobjectid": 7,
  "tilesets": [
   {
    "firstgid": 1,
@@ -183,8 +183,8 @@
     0,
     0,
     0,
-    0,
-    0,
+    11,
+    11,
     0,
     0,
     0,
@@ -212,7 +212,7 @@
     0,
     0,
     0,
-    0,
+    2,
     0,
     0,
     8,
@@ -224,7 +224,7 @@
     0,
     0,
     0,
-    0,
+    2,
     0,
     0,
     8,
@@ -599,11 +599,126 @@
        "name": "solid",
        "type": "bool",
        "value": true
+      },
+      {
+       "name": "on_interact",
+       "type": "string",
+       "value": "masa"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "kanepe",
+     "type": "",
+     "x": 256,
+     "y": 64,
+     "width": 64,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "kanepe"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "decor"
+      },
+      {
+       "name": "solid",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "on_interact",
+       "type": "string",
+       "value": "kanepe"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "yatak",
+     "type": "",
+     "x": 32,
+     "y": 160,
+     "width": 32,
+     "height": 64,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "yatak"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "decor"
+      },
+      {
+       "name": "solid",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "on_interact",
+       "type": "string",
+       "value": "yatak"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "anahtar",
+     "type": "",
+     "x": 288,
+     "y": 192,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "anahtar"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "item"
+      },
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "anahtar-default"
+      },
+      {
+       "name": "condition",
+       "type": "string",
+       "value": "not flags.anahtar_alindi"
+      },
+      {
+       "name": "on_interact",
+       "type": "string",
+       "value": "anahtar"
       }
      ]
     }
    ]
   }
  ],
- "properties": []
+ "properties": [
+  {
+   "name": "on_load",
+   "type": "string",
+   "value": "ev_giris"
+  }
+ ]
 }
