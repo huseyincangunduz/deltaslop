@@ -147,6 +147,9 @@ pub struct GameState {
     pub save_policy: SavePolicy,
     /// Seconds played, menus included.
     pub play_time: f64,
+    /// Music playing (`music <id>` or the room's `music`); `None` = silence.
+    /// Added in save format 2.
+    pub music: Option<String>,
 }
 
 impl GameState {

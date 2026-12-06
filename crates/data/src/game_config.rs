@@ -58,6 +58,9 @@ pub struct GameConfig {
     pub save_slots: u32,
     /// Money units, any order (DESIGN.md §3). Empty → plain numbers.
     pub currency: Vec<Currency>,
+    /// Volumes, 0.0–1.0.
+    pub music_volume: f32,
+    pub sfx_volume: f32,
 }
 
 /// One money unit: `value` is how many of the smallest unit it is worth.
@@ -117,6 +120,8 @@ impl Default for GameConfig {
             save_mode: SavePolicy::Anywhere,
             save_slots: 3,
             currency: Vec::new(),
+            music_volume: 0.7,
+            sfx_volume: 1.0,
         }
     }
 }

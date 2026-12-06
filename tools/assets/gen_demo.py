@@ -160,5 +160,5 @@ write_map("ev", W, H,
      # Save point without a script: Z opens the save menu directly.
      obj(7, "kayit_yildizi", "save_point", 10, 4, sprite="kayit-default", solid=True)],
     # No saving from the menu in the house; the save point still works.
-    [prop("on_load", "ev_giris"), prop("save_allowed", False)])
+    [prop("on_load", "ev_giris"), prop("save_allowed", False), prop("music", "ev")])
 print("ok")

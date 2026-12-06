@@ -43,6 +43,9 @@ pub enum WorldEvent {
     /// A new room is shown: stop old ambient scripts, start these.
     RoomEntered {
         on_load: Option<String>,
+        /// The room's `music` property (`none` = silence; missing = keep
+        /// what plays).
+        music: Option<String>,
         ambient: Vec<(String, Option<ObjectRef>)>,
     },
     /// A scripted `move` finished.
@@ -290,9 +293,13 @@ impl Explore {
         }
         self.set_room(room);
         let on_load = self.room.properties_str("on_load");
+        let music = self.room.properties_str("music");
         let ambient = self.room_ambient();
-        self.events
-            .push(WorldEvent::RoomEntered { on_load, ambient });
+        self.events.push(WorldEvent::RoomEntered {
+            on_load,
+            music,
+            ambient,
+        });
     }
 
     /// Ambient labels of the room and its objects.

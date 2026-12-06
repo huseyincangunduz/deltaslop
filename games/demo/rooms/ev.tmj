@@ -757,6 +757,11 @@
    "name": "save_allowed",
    "type": "bool",
    "value": false
+  },
+  {
+   "name": "music",
+   "type": "string",
+   "value": "ev"
   }
  ]
 }

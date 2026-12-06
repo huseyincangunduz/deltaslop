@@ -1,6 +1,7 @@
 //! Engine runtime: window, virtual screen, input, modes and the game loop.
 
 pub mod assets;
+pub mod audio;
 pub mod dialogue;
 pub mod game;
 pub mod input;

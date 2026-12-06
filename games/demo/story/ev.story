@@ -34,12 +34,17 @@ label masa:
 label anahtar:
     give item anahtar
     set flags.anahtar_alindi = true
+    # music: odanın müziğinin yerine geçer; odadan çıkınca bahçenin müziği gelir.
+    music gizem
     show ada happy
     ada "Eski bir anahtar! Bahçedeki çiti bu açar herhalde."  #line:ev_006
 
 label yatak:
     menu:
         "Biraz uyu":  #line:ev_007
+            # stop music <sn>: müziği sn saniyede kısarak durdurur. Bahçeye
+            # uyanınca odanın music property'si müziği yeniden başlatır.
+            stop music 1.0
             fade out 1.0
             call horlama
             wait 1

@@ -8,6 +8,7 @@ pip install pillow
 python3 tools/assets/gen_demo.py  games/demo   # tileset + rooms (overwrites .tmj!)
 python3 tools/assets/gen_chars.py games/demo   # characters, portraits, character data
 python3 tools/assets/gen_props.py games/demo   # props
+python3 tools/assets/gen_audio.py games/demo   # music and sound effects (WAV)
 ```
 
 Running them on the current repo reproduces the committed files byte for byte.

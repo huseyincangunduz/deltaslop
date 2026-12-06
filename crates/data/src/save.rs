@@ -23,11 +23,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::GameState;
+use std::collections::{BTreeMap, HashMap};
+
+use crate::{Dir, GameState, MemberState, SavePolicy, Value};
 
 /// Current layout of [`SaveFile`]. Bump it whenever `SaveFile` or anything
 /// inside `GameState` changes, and teach [`migrate`] the old one.
-pub const SAVE_FORMAT: u32 = 1;
+pub const SAVE_FORMAT: u32 = 2;
 
 const MAGIC: [u8; 4] = *b"DSAV";
 const HEADER_LEN: usize = 8;
@@ -94,15 +96,71 @@ enum MigrateError {
 /// file and add an arm, e.g. for v2:
 ///
 /// ```ignore
-/// 1 => postcard::from_bytes::<SaveFileV1>(body).map(v1_to_v2),
-/// 2 => postcard::from_bytes::<SaveFile>(body),
+/// 2 => postcard::from_bytes::<SaveFileV2>(body).map(|f| v2_to_v3(f)),
+/// 3 => postcard::from_bytes::<SaveFile>(body),
 /// ```
+///
+/// Each old format is read with its own frozen struct and converted one
+/// step at a time (v1 → v2 → v3 ...), so every conversion stays small.
 fn migrate(format: u32, body: &[u8]) -> Result<SaveFile, MigrateError> {
-    let decoded = match format {
-        1 => postcard::from_bytes::<SaveFile>(body),
-        _ => return Err(MigrateError::Unknown),
-    };
-    decoded.map_err(|e| MigrateError::Corrupt(e.to_string()))
+    let corrupt = |e: postcard::Error| MigrateError::Corrupt(e.to_string());
+    match format {
+        1 => postcard::from_bytes::<SaveFileV1>(body)
+            .map(v1_to_v2)
+            .map_err(corrupt),
+        2 => postcard::from_bytes::<SaveFile>(body).map_err(corrupt),
+        _ => Err(MigrateError::Unknown),
+    }
+}
+
+// ---- Format 1 (M4): `GameState` without `music`. Frozen: never edit. ----
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct SaveFileV1 {
+    game_version: String,
+    saved_at: u64,
+    state: GameStateV1,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+struct GameStateV1 {
+    party: Vec<String>,
+    members: HashMap<String, MemberState>,
+    wallet: u64,
+    inventory: BTreeMap<String, u32>,
+    flags: HashMap<String, Value>,
+    room_state: HashMap<String, HashMap<String, HashMap<String, Value>>>,
+    lang: String,
+    current_room: String,
+    player_tile: (i32, i32),
+    facing: Dir,
+    save_policy: SavePolicy,
+    play_time: f64,
+}
+
+/// v1 → v2: `music` added. Old saves start silent; the room's own music
+/// starts the next time a room with music is entered.
+fn v1_to_v2(old: SaveFileV1) -> SaveFile {
+    let s = old.state;
+    SaveFile {
+        game_version: old.game_version,
+        saved_at: old.saved_at,
+        state: GameState {
+            party: s.party,
+            members: s.members,
+            wallet: s.wallet,
+            inventory: s.inventory,
+            flags: s.flags,
+            room_state: s.room_state,
+            lang: s.lang,
+            current_room: s.current_room,
+            player_tile: s.player_tile,
+            facing: s.facing,
+            save_policy: s.save_policy,
+            play_time: s.play_time,
+            music: None,
+        },
+    }
 }
 
 #[derive(Debug, Error)]
@@ -260,7 +318,30 @@ mod tests {
         s.flags.insert("x".into(), Value::Float(1.5));
         s.flags.insert("y".into(), Value::Str("ç".into()));
         s.set_room_value("ev", "kanepe", "picked", Value::Bool(true));
+        s.music = Some("bahce".into());
         s
+    }
+
+    #[test]
+    fn reads_format_1_saves() {
+        let old = SaveFileV1 {
+            game_version: "0.4.0".into(),
+            saved_at: 7,
+            state: GameStateV1 {
+                party: vec!["ada".into()],
+                wallet: 250,
+                current_room: "ev".into(),
+                ..Default::default()
+            },
+        };
+        let mut bytes = b"DSAV".to_vec();
+        bytes.extend_from_slice(&1u32.to_le_bytes());
+        bytes.extend_from_slice(&postcard::to_stdvec(&old).unwrap());
+        let file = SaveFile::decode(&bytes, Path::new("old.sav")).unwrap();
+        assert_eq!(file.state.wallet, 250);
+        assert_eq!(file.state.current_room, "ev");
+        assert_eq!(file.state.music, None);
+        assert_eq!(file.saved_at, 7);
     }
 
     /// A fresh, empty folder under the system temp dir.

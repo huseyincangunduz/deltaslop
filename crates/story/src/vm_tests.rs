@@ -350,7 +350,7 @@ fn runtime_error_stops_only_that_script() {
 
 #[test]
 fn later_milestone_commands_are_skipped() {
-    let src = "label a:\n    novel:\n        ada \"yok\"\n    bg x\n    camera shake\n    music m\n    sfx s\n    stop music\n    battle h:\n        on win:\n            ada \"yok\"\n    game_over\n    credits\n    emit e\n    ada \"son\"\n";
+    let src = "label a:\n    novel:\n        ada \"yok\"\n    bg x\n    camera shake\n    battle h:\n        on win:\n            ada \"yok\"\n    game_over\n    credits\n    emit e\n    ada \"son\"\n";
     let cmds = run(src, &mut state(), &[]);
     assert_eq!(says(&cmds), ["son"]);
 }
@@ -443,4 +443,34 @@ fn lines_are_translated_by_line_id() {
     v.set_translations(None);
     v.queue_main("a", None);
     assert_eq!(says(&drive(&mut v, &mut s, &[0]))[0], "Merhaba 5");
+}
+
+#[test]
+fn audio_commands_do_not_wait() {
+    let src = "label a:\n    music bahce\n    sfx kapi\n    stop music 1.5\n    stop music\n    ada \"son\"\n";
+    let mut v = vm(src);
+    let mut s = state();
+    v.queue_main("a", None);
+    let cmds: Vec<Command> = v
+        .update(&mut s, 0.016)
+        .into_iter()
+        .map(|r| r.command)
+        .collect();
+    assert_eq!(
+        cmds,
+        [
+            Command::Music("bahce".into()),
+            Command::Sfx("kapi".into()),
+            Command::StopMusic(1.5),
+            Command::StopMusic(0.0),
+            say("son"),
+        ]
+    );
+    // Also fine on the ambient channel.
+    let mut v = vm("label a:\n    sfx kus\n");
+    v.start_ambient("a", None);
+    assert_eq!(
+        v.update(&mut s, 0.016)[0].command,
+        Command::Sfx("kus".into())
+    );
 }

@@ -206,3 +206,48 @@ fn demo_translations_are_complete() {
             .exists());
     }
 }
+
+#[test]
+fn demo_audio_files_exist() {
+    use story::ast::StmtKind;
+
+    let dir = demo_dir();
+    let exists = |kind: &str, id: &str| {
+        ["ogg", "wav"]
+            .iter()
+            .any(|ext| dir.join(format!("assets/audio/{kind}/{id}.{ext}")).exists())
+    };
+    let mut used = Vec::new();
+    for entry in std::fs::read_dir(dir.join("rooms")).unwrap() {
+        let id = entry
+            .unwrap()
+            .path()
+            .file_stem()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+        let room = tiled::load_room(&dir, &id).unwrap();
+        let music = room
+            .properties_str("music")
+            .unwrap_or_else(|| panic!("{id}: no music"));
+        used.push(("music", music));
+    }
+    for entry in std::fs::read_dir(dir.join("story")).unwrap() {
+        let path = entry.unwrap().path();
+        let mut program = story::Program::default();
+        let src = std::fs::read_to_string(&path).unwrap();
+        story::parse_file(&mut program, "x", &src).unwrap();
+        for stmt in program.blocks.iter().flatten() {
+            match &stmt.kind {
+                StmtKind::Music(id) => used.push(("music", id.clone())),
+                StmtKind::Sfx(id) => used.push(("sfx", id.clone())),
+                _ => {}
+            }
+        }
+    }
+    assert!(used.len() >= 5, "{used:?}");
+    for (kind, id) in used {
+        assert!(exists(kind, &id), "missing {kind}/{id}");
+    }
+}

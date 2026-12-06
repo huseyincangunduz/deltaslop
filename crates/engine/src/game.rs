@@ -15,6 +15,7 @@ use macroquad::prelude::*;
 use story::ast::ShowKind;
 use story::{Command, Reply, ThreadId, Vm};
 
+use crate::audio::Audio;
 use crate::dialogue::DialogueBox;
 use crate::input::{Action, InputState};
 use crate::lang::Texts;
@@ -54,6 +55,10 @@ pub struct Game {
     vm: Vm,
     explore: Explore,
     dialogue: DialogueBox,
+    audio: Audio,
+    /// Set while a loaded save opens its room: the saved music wins over
+    /// the room's `music` property that one time.
+    keep_saved_music: bool,
     fade: ScreenFade,
     input_locked: bool,
     pub show_debug: bool,
@@ -64,7 +69,7 @@ impl Game {
     pub fn new_game(shared: Shared, texts: Texts) -> Self {
         let state = GameState::new_game(&shared.config, &CharacterDef::load_all(&shared.game_dir));
         let start = StartAt::Spawn(shared.config.start_spawn.clone());
-        Self::new(shared, texts, state, start)
+        Self::new(shared, texts, state, start, false)
     }
 
     /// Continues from a save. The room's `on_load` and ambient scripts run
@@ -81,10 +86,16 @@ impl Game {
         }
         let state = file.state;
         let start = StartAt::Tile(state.player_tile, state.facing);
-        Self::new(shared, texts, state, start)
+        Self::new(shared, texts, state, start, true)
     }
 
-    fn new(shared: Shared, texts: Texts, mut state: GameState, start: StartAt) -> Self {
+    fn new(
+        shared: Shared,
+        texts: Texts,
+        mut state: GameState,
+        start: StartAt,
+        loaded: bool,
+    ) -> Self {
         // The language is a player setting, not part of the save.
         state.lang = texts.locale.clone();
         let game_dir = &shared.game_dir;
@@ -94,6 +105,12 @@ impl Game {
         let explore = Explore::new(game_dir, config, &mut state, start, texts.asset_locales());
         let mut dialogue = DialogueBox::new(game_dir, shared.painter.clone(), config.text_speed);
         dialogue.set_locales(texts.asset_locales());
+        let mut audio = Audio::new(game_dir, config, texts.asset_locales());
+        if loaded {
+            if let Some(id) = &state.music {
+                audio.play_music(id);
+            }
+        }
         let mut game = Self {
             shared,
             texts,
@@ -102,6 +119,8 @@ impl Game {
             vm,
             explore,
             dialogue,
+            audio,
+            keep_saved_music: loaded,
             fade: ScreenFade::default(),
             input_locked: false,
             show_debug: false,
@@ -111,6 +130,7 @@ impl Game {
             .explore
             .update(&InputState::default(), 0.0, false, &mut game.state);
         game.handle_world(events);
+        game.keep_saved_music = false;
         game
     }
 
@@ -127,12 +147,26 @@ impl Game {
         self.vm.set_translations(self.texts.script_table());
         self.explore.set_locales(self.texts.asset_locales());
         self.dialogue.set_locales(self.texts.asset_locales());
+        self.audio.set_locales(self.texts.asset_locales());
+    }
+
+    // ---- Audio ----
+
+    /// Plays `id` (or stops with `None`) and remembers it in the state, so
+    /// saves keep the music.
+    fn set_music(&mut self, id: Option<&str>, fade: f32) {
+        match id {
+            Some(id) => self.audio.play_music(id),
+            None => self.audio.stop_music(fade),
+        }
+        self.state.music = id.map(String::from);
     }
 
     /// F5: reload scripts, room and images. Running scripts are stopped.
     fn reload(&mut self) {
         log::info!("yeniden yükleniyor / reloading");
         self.vm.set_program(load_scripts(&self.shared.game_dir));
+        self.audio.clear_cache();
         self.explore.reload(&mut self.state);
         self.dialogue.close();
         self.fade = ScreenFade::default();
@@ -145,6 +179,7 @@ impl Game {
     /// One frame. Returns `Some` when the game should be left.
     pub fn update(&mut self, input: &InputState, dt: f32) -> Option<GameExit> {
         self.state.play_time += f64::from(dt);
+        self.audio.update(dt);
         if input.pressed(Action::DebugOverlay) {
             self.show_debug = !self.show_debug;
         }
@@ -276,7 +311,18 @@ impl Game {
         for e in events {
             match e {
                 WorldEvent::RunMain { label, object } => self.vm.queue_main(&label, object),
-                WorldEvent::RoomEntered { on_load, ambient } => {
+                WorldEvent::RoomEntered {
+                    on_load,
+                    music,
+                    ambient,
+                } => {
+                    if !self.keep_saved_music {
+                        match music.as_deref() {
+                            Some("none") => self.set_music(None, 0.0),
+                            Some(id) => self.set_music(Some(id), 0.0),
+                            None => {}
+                        }
+                    }
                     self.vm.stop_all_ambient();
                     for (label, object) in ambient {
                         self.vm.start_ambient(&label, object);
@@ -342,6 +388,9 @@ impl Game {
                 }
             }
             Command::LockInput(lock) => self.input_locked = lock,
+            Command::Music(id) => self.set_music(Some(&id), 0.0),
+            Command::StopMusic(secs) => self.set_music(None, secs),
+            Command::Sfx(id) => self.audio.sfx(&id),
             Command::SaveMenu => self.open_save_point(Some(thread)),
             Command::Autosave => match self.state.save_policy {
                 SavePolicy::Disabled => log::warn!(
@@ -405,8 +454,9 @@ impl Game {
             self.state.wallet, self.state.inventory
         ));
         lines.push(format!(
-            "lang {}  save {:?}{}  time {:.0}s",
+            "lang {}  music {}  save {:?}{}  time {:.0}s",
             self.texts.locale,
+            self.audio.current_music().unwrap_or("-"),
             self.state.save_policy,
             if self.explore.room_save_allowed() {
                 ""

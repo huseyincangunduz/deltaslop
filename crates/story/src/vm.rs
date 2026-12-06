@@ -70,6 +70,12 @@ pub enum Command {
     SaveMenu,
     /// `autosave`: write the autosave slot now (if saving is not disabled).
     Autosave,
+    /// `music <id>`: loop this music (no restart if it already plays).
+    Music(String),
+    /// `stop music [secs]`: stop, fading out over `secs` (0 = at once).
+    StopMusic(f32),
+    /// `sfx <id>`: play a sound effect once. Does not wait.
+    Sfx(String),
     /// The main-channel script ended: close the dialogue box, clear portraits.
     MainFinished,
 }
@@ -708,9 +714,12 @@ impl Exec<'_> {
             StmtKind::Autosave => self.emit(t, Command::Autosave),
 
             // ---- Later milestones ----
-            StmtKind::Music(id) => log::info!("music {id} (ses henüz yok / no audio yet)"),
-            StmtKind::Sfx(id) => log::info!("sfx {id} (ses henüz yok / no audio yet)"),
-            StmtKind::StopMusic(_) => log::info!("stop music (ses henüz yok / no audio yet)"),
+            // ---- Audio (allowed on the ambient channel: nothing waits) ----
+            StmtKind::Music(id) => self.emit(t, Command::Music(id.clone())),
+            StmtKind::Sfx(id) => self.emit(t, Command::Sfx(id.clone())),
+            StmtKind::StopMusic(secs) => {
+                self.emit(t, Command::StopMusic(secs.unwrap_or(0.0).max(0.0)))
+            }
             StmtKind::Battle { .. } => {
                 if ambient {
                     self.warn(stmt, &forbidden("battle"));

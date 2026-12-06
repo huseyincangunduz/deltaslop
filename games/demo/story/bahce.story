@@ -167,6 +167,7 @@ label kayit_noktasi:
     if party.ada.hp < party.ada.max_hp:
         narrator "Işık yaralarını sarıyor."  #line:bahce_051
     heal party
+    sfx kayit
     narrator "Parlayan ışığa dokundun. İçin rahatladı."  #line:bahce_052
     save_point
     narrator "Yoluna devam et."  #line:bahce_053
@@ -175,8 +176,6 @@ label gelecek:
     # Sonraki kilometre taşlarının komutları: parse edilir, şimdilik
     # uyarıyla atlanır (konsola bakın).
     sign "Bu tabela henüz gelmemiş komutları dener. Uyarılar konsolda."  #line:bahce_054
-    music gizem
-    stop music 1.0
     camera shake
     emit tabela_okundu
     novel:
