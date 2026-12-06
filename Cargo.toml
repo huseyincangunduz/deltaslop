@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/engine", "crates/story", "crates/data", "crates/tools", "runner"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+
+# Shared dependency versions; member crates opt in with `dep.workspace = true`.
+[workspace.dependencies]
+macroquad = "0.4.16"
+ron = "0.12.3"
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+log = "0.4.35"
+env_logger = "0.11.12"
+
+data = { path = "crates/data" }
+engine = { path = "crates/engine" }

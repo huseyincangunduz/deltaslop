@@ -1,0 +1,6 @@
+// Demo game settings. Every field is optional; missing ones use engine defaults.
+(
+    title: "Deltaslop Demo",
+    source_lang: "tr-tr",
+    tile_size: 32,
+)

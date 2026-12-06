@@ -1,0 +1,12 @@
+[package]
+name = "data"
+description = "Serde data types for game folders. Must not depend on macroquad."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ron.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+log.workspace = true

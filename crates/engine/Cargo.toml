@@ -1,0 +1,11 @@
+[package]
+name = "engine"
+description = "Runtime: modes, rendering, input, audio (macroquad)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+macroquad.workspace = true
+data.workspace = true
+log.workspace = true

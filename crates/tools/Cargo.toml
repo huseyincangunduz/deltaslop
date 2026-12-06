@@ -1,0 +1,13 @@
+[package]
+name = "tools"
+description = "Developer CLI: pack, check, lang-extract."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "deltaslop"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true

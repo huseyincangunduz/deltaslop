@@ -1,0 +1,14 @@
+[package]
+name = "runner"
+description = "Runs a game folder: `runner <game_dir>`."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+engine.workspace = true
+data.workspace = true
+macroquad.workspace = true
+anyhow.workspace = true
+log.workspace = true
+env_logger.workspace = true

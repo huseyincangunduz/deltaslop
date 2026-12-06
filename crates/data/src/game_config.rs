@@ -1,0 +1,121 @@
+//! `game.ron`: per-game settings.
+//!
+//! Only the fields needed so far are defined. Unknown fields are ignored, so a
+//! `game.ron` written for a later milestone still loads.
+
+use std::path::Path;
+
+use serde::Deserialize;
+
+use crate::DataError;
+
+/// File name of the game settings file inside a game folder.
+pub const GAME_CONFIG_FILE: &str = "game.ron";
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+// `#[serde(default)]` fills every missing field from `GameConfig::default()`,
+// so a `game.ron` only has to mention what it wants to change.
+#[serde(default)]
+pub struct GameConfig {
+    /// Window title.
+    pub title: String,
+    /// Locale the story scripts are written in, e.g. `tr-tr`.
+    pub source_lang: String,
+    /// Size of one world grid tile in pixels.
+    pub tile_size: u32,
+}
+
+impl Default for GameConfig {
+    fn default() -> Self {
+        Self {
+            title: "deltaslop".to_string(),
+            source_lang: "tr-tr".to_string(),
+            tile_size: 32,
+        }
+    }
+}
+
+impl GameConfig {
+    /// Parses `game.ron` text. `path` is only used in error messages.
+    pub fn from_ron_str(src: &str, path: &Path) -> Result<Self, DataError> {
+        ron::from_str(src).map_err(|e| DataError::from_ron(path, e))
+    }
+
+    /// Loads `<game_dir>/game.ron`.
+    ///
+    /// A missing file is not fatal: defaults are used and a warning is logged.
+    /// A file that exists but cannot be parsed is an error, because silently
+    /// ignoring the author's settings would be more confusing than stopping.
+    pub fn load(game_dir: &Path) -> Result<Self, DataError> {
+        let path = game_dir.join(GAME_CONFIG_FILE);
+        match std::fs::read_to_string(&path) {
+            Ok(src) => Self::from_ron_str(&src, &path),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                log::warn!(
+                    "{}: bulunamadı, varsayılan ayarlar kullanılıyor / not found, using defaults",
+                    path.display()
+                );
+                Ok(Self::default())
+            }
+            Err(source) => Err(DataError::Io { path, source }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p() -> &'static Path {
+        Path::new("game.ron")
+    }
+
+    #[test]
+    fn parses_all_fields() {
+        let cfg = GameConfig::from_ron_str(
+            r#"(title: "Demo", source_lang: "en-us", tile_size: 16)"#,
+            p(),
+        )
+        .unwrap();
+        assert_eq!(cfg.title, "Demo");
+        assert_eq!(cfg.source_lang, "en-us");
+        assert_eq!(cfg.tile_size, 16);
+    }
+
+    #[test]
+    fn missing_fields_use_defaults() {
+        let cfg = GameConfig::from_ron_str(r#"(title: "Demo")"#, p()).unwrap();
+        assert_eq!(cfg.title, "Demo");
+        assert_eq!(cfg.tile_size, 32);
+        assert_eq!(cfg.source_lang, "tr-tr");
+    }
+
+    #[test]
+    fn unknown_fields_are_ignored() {
+        let cfg =
+            GameConfig::from_ron_str(r#"(title: "Demo", future_thing: [1, 2])"#, p()).unwrap();
+        assert_eq!(cfg.title, "Demo");
+    }
+
+    #[test]
+    fn syntax_error_reports_line_and_column() {
+        let err = GameConfig::from_ron_str("(\n    title: \"Demo\",\n    tile_size: ,\n)", p())
+            .unwrap_err();
+        match &err {
+            DataError::Ron { line, col, .. } => {
+                assert_eq!(*line, 3);
+                assert!(*col > 1);
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        assert!(err.to_string().starts_with("game.ron:3:"));
+    }
+
+    #[test]
+    fn missing_file_falls_back_to_defaults() {
+        let dir = std::env::temp_dir().join("deltaslop-test-no-game-ron");
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::remove_file(dir.join(GAME_CONFIG_FILE));
+        assert_eq!(GameConfig::load(&dir).unwrap(), GameConfig::default());
+    }
+}
