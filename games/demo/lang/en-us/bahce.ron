@@ -133,10 +133,14 @@
     "bahce_068": "The stone grows warm under your hands...",
     // Uzaklaş
     "bahce_069": "Walk away",
-    // Bu tabela henüz gelmemiş komutları dener. Uyarılar konsolda.
-    "bahce_054": "This sign tries commands that aren't here yet. See the console for warnings.",
-    // Kazandın.
-    "bahce_056": "You won.",
+    // Tabelanın arkasından iki haydut fırladı!
+    "bahce_054": "Two bandits leap out from behind the sign!",
+    // Haydutlar kaçıp gitti. Kazandın!
+    "bahce_056": "The bandits ran off. You won!",
+    // Haydutlar seni yere serip kaçtı...
+    "bahce_070": "The bandits knocked you down and ran off...",
+    // Biraz dinlendikten sonra kendine geldin.
+    "bahce_071": "After a short rest, you came to.",
     // Hepsi bu kadar.
     "bahce_057": "That's all.",
 }

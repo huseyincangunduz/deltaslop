@@ -198,6 +198,15 @@ pub fn builtin_ui_text(lang: &str, key: &str) -> &'static str {
         ("yes", "Evet", "Yes"),
         ("no", "Hayır", "No"),
         (
+            "battle_intro",
+            "{name} yolunu kesti!",
+            "{name} blocks the way!",
+        ),
+        ("battle_attack", "SALDIR! (Z)", "ATTACK! (Z)"),
+        ("battle_defend", "KAÇ!", "DODGE!"),
+        ("battle_win", "Kazandınız!", "You won!"),
+        ("battle_lose", "Parti düştü...", "The party has fallen..."),
+        (
             "save_disabled",
             "Şu an kayıt yapılamaz.",
             "You cannot save right now.",

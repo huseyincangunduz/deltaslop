@@ -82,6 +82,12 @@ pub enum Command {
     NovelEnd,
     /// `bg <name>`: background of the novel scene.
     Bg(String),
+    /// `battle <encounter> [music <id>]`: start a fight. Waits for
+    /// [`Reply::Battle`]; `music: None` means the encounter's own music.
+    Battle {
+        encounter: String,
+        music: Option<String>,
+    },
     /// Show the engine's default game over screen. Sent when `game_over`
     /// runs and there is no `on game_over` hook, or from inside that hook.
     GameOver,
@@ -112,6 +118,14 @@ pub struct Request {
 pub enum Reply {
     Done,
     Choice(usize),
+    Battle(BattleOutcome),
+}
+
+/// How a battle ended (COMBAT.md §6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BattleOutcome {
+    Win,
+    Lose,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,6 +144,11 @@ enum Wait {
     Timer(f32),
     Engine,
     Menu(Vec<BlockId>),
+    /// `on win:` / `on lose:` blocks of a running `battle`.
+    Battle {
+        on_win: Option<BlockId>,
+        on_lose: Option<BlockId>,
+    },
 }
 
 /// One `call` level: a stack of blocks being executed and the next
@@ -185,6 +204,9 @@ pub struct Vm {
     translations: Option<HashMap<String, String>>,
     /// Lines already warned about (untranslated), so each warns once.
     warned: HashSet<String>,
+    /// A battle was lost without an `on lose:` block: game over on the
+    /// next update.
+    lost_battle: Option<GameOverBy>,
 }
 
 impl Vm {
@@ -197,6 +219,7 @@ impl Vm {
             emotions,
             translations: None,
             warned: HashSet::new(),
+            lost_battle: None,
         }
     }
 
@@ -298,6 +321,26 @@ impl Vm {
                 _ => log::warn!("menü seçimi {i} geçersiz / invalid menu choice"),
             },
             (Wait::Engine, Reply::Done) => {}
+            (Wait::Battle { on_win, on_lose }, Reply::Battle(outcome)) => {
+                let block = match outcome {
+                    BattleOutcome::Win => on_win,
+                    BattleOutcome::Lose => on_lose,
+                };
+                match (block, t.frames.last_mut()) {
+                    (Some(b), Some(frame)) => frame.cursors.push((b, 0)),
+                    (Some(_), None) => {}
+                    // Winning without `on win:` just goes on with the script.
+                    (None, _) if outcome == BattleOutcome::Win => {}
+                    // Losing without `on lose:` is a game over (DESIGN.md §9).
+                    (None, _) => {
+                        t.frames.clear();
+                        self.lost_battle = Some(GameOverBy {
+                            id: t.id,
+                            from_hook: t.hook.as_deref() == Some("game_over"),
+                        });
+                    }
+                }
+            }
             (other, reply) => {
                 log::warn!("beklenmeyen cevap {reply:?} / unexpected reply");
                 t.wait = other;
@@ -318,7 +361,7 @@ impl Vm {
         let mut started_ambient = Vec::new();
         let mut stopped_ambient = Vec::new();
         let mut emitted = Vec::new();
-        let mut game_over = None;
+        let mut game_over = self.lost_battle.take();
         for t in &mut self.threads {
             if let Wait::Timer(left) = &mut t.wait {
                 *left -= dt;
@@ -864,12 +907,27 @@ impl Exec<'_> {
             StmtKind::StopMusic(secs) => {
                 self.emit(t, Command::StopMusic(secs.unwrap_or(0.0).max(0.0)))
             }
-            StmtKind::Battle { .. } => {
+            StmtKind::Battle {
+                encounter,
+                music,
+                on_win,
+                on_lose,
+            } => {
                 if ambient {
                     self.warn(stmt, &forbidden("battle"));
-                } else {
-                    self.not_yet(stmt, "battle", "M7");
+                    return Ok(());
                 }
+                self.out.push(Request {
+                    thread: t.id,
+                    command: Command::Battle {
+                        encounter: encounter.clone(),
+                        music: music.clone(),
+                    },
+                });
+                t.wait = Wait::Battle {
+                    on_win: *on_win,
+                    on_lose: *on_lose,
+                };
             }
             StmtKind::GameOver => {
                 if ambient {

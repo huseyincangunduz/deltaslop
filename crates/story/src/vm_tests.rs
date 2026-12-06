@@ -351,7 +351,7 @@ fn runtime_error_stops_only_that_script() {
 
 #[test]
 fn later_milestone_commands_are_skipped() {
-    let src = "label a:\n    camera shake\n    battle h:\n        on win:\n            ada \"yok\"\n    credits\n    ada \"son\"\n";
+    let src = "label a:\n    camera shake\n    credits\n    ada \"son\"\n";
     let cmds = run(src, &mut state(), &[]);
     assert_eq!(says(&cmds), ["son"]);
 }
@@ -587,4 +587,80 @@ fn game_over_hook_replaces_the_screen_and_can_fall_back() {
         kinds(&run(src, &mut s, &[])),
         ["finished", "finished", "game_over"]
     );
+}
+
+/// Runs `src` from label `a`, answering every battle with `outcome`.
+fn run_battle(src: &str, outcome: BattleOutcome) -> Vec<String> {
+    let mut v = vm(src);
+    let mut s = state();
+    v.queue_main("a", None);
+    let mut seen = Vec::new();
+    for _ in 0..100 {
+        for r in v.update(&mut s, 0.1) {
+            match &r.command {
+                Command::Battle { .. } => v.reply(r.thread, Reply::Battle(outcome)),
+                c if c.waits() => v.reply(r.thread, Reply::Done),
+                _ => {}
+            }
+            seen.push(r.command);
+        }
+        if !v.main_busy() && v.threads.is_empty() {
+            break;
+        }
+    }
+    kinds(&seen)
+}
+
+const BATTLE: &str = "label a:\n    battle haydut music savas:\n        on win:\n            ada \"kazandık\"\n        on lose:\n            ada \"kaybettik\"\n    ada \"sonra\"\n";
+
+#[test]
+fn battle_waits_and_runs_the_matching_block() {
+    let start = "Battle { encounter: \"haydut\", music: Some(\"savas\") }";
+    assert_eq!(
+        run_battle(BATTLE, BattleOutcome::Win),
+        [start, "say kazandık", "say sonra", "finished"]
+    );
+    assert_eq!(
+        run_battle(BATTLE, BattleOutcome::Lose),
+        [start, "say kaybettik", "say sonra", "finished"]
+    );
+}
+
+#[test]
+fn battle_without_blocks() {
+    // Winning goes on; losing without `on lose:` is a game over.
+    let src = "label a:\n    battle haydut\n    ada \"sonra\"\n";
+    let start = "Battle { encounter: \"haydut\", music: None }";
+    assert_eq!(
+        run_battle(src, BattleOutcome::Win),
+        [start, "say sonra", "finished"]
+    );
+    assert_eq!(
+        run_battle(src, BattleOutcome::Lose),
+        [start, "finished", "game_over"]
+    );
+    // An `on game_over` hook takes over instead of the default screen.
+    let src = "label a:\n    battle haydut:\n        on win:\n            ada \"x\"\n    ada \"asla\"\non game_over:\n    ada \"rüya\"\n";
+    assert_eq!(
+        run_battle(src, BattleOutcome::Lose),
+        [
+            "Battle { encounter: \"haydut\", music: None }",
+            "finished",
+            "say rüya",
+            "finished"
+        ]
+    );
+}
+
+#[test]
+fn battle_is_forbidden_on_the_ambient_channel() {
+    let mut v = vm("label a:\n    battle haydut\n    sfx kus\n");
+    let mut s = state();
+    v.start_ambient("a", None);
+    let cmds: Vec<Command> = v
+        .update(&mut s, 0.1)
+        .into_iter()
+        .map(|r| r.command)
+        .collect();
+    assert_eq!(cmds, [Command::Sfx("kus".into())]);
 }

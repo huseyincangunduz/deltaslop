@@ -149,7 +149,7 @@ impl NovelScene {
 
 /// Scales a texture to cover the whole `w`×`h` screen, keeping its shape
 /// and centring it (edges may be cut off).
-fn draw_cover(tex: &Texture2D, w: f32, h: f32) {
+pub(crate) fn draw_cover(tex: &Texture2D, w: f32, h: f32) {
     let scale = (w / tex.width()).max(h / tex.height());
     let (dw, dh) = (tex.width() * scale, tex.height() * scale);
     draw_texture_ex(

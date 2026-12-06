@@ -1,0 +1,12 @@
+// Leaves falling from the top edge, and now and then from the sides.
+(
+    duration: 7.0,
+    emitters: [
+        (at: Top, start: 0.0, every: 0.25, count: 1, speed: 90,
+         bullet: "yaprak", aim: Inward, radius: 3),
+        (at: Left, start: 2.0, every: 1.5, count: 1, speed: 110,
+         bullet: "yaprak", aim: Inward, radius: 3),
+        (at: Right, start: 2.75, every: 1.5, count: 1, speed: 110,
+         bullet: "yaprak", aim: Inward, radius: 3),
+    ],
+)

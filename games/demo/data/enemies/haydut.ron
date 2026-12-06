@@ -1,0 +1,12 @@
+// A bandit (COMBAT.md §5). Image: assets/battle/haydut.png.
+(
+    name_key: "enemy_haydut",
+    hp: 60,
+    attack: 4,
+    defense: 1,
+    exp: 15,
+    money: 20,
+    sprite: "haydut",
+    // Defense phases play these in turn.
+    patterns: ["yayilan_bicak", "yaprak_yagmuru"],
+)

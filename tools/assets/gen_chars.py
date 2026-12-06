@@ -20,6 +20,15 @@ CHARS = {
 }
 # Starting stats written to data/characters/<id>.ron: (max_hp, max_mp)
 STATS = {"ada": (24, 12), "bora": (30, 6), "cem": (18, 16), "deniz": (20, 10), "cinar": (20, 10)}
+# Battle (COMBAT.md): (attack, defense, shot). The soul tint is the shirt color.
+# Ada fires fast and straight, Bora a weak fan (and takes hits well), Cem slow and strong.
+BATTLE = {
+    "ada":  (6, 1, "(every: 0.18, speed: 380)"),
+    "bora": (5, 3, "(every: 0.35, count: 3, spread_deg: 24, speed: 320, power: 0.6)"),
+    "cem":  (6, 0, "(every: 0.6, speed: 260, power: 2.5)"),
+    "deniz": (5, 1, "()"),
+    "cinar": (5, 1, "()"),
+}
 # Extra outfits: (char, outfit) -> shirt color override
 OUTFITS = {("ada", "pajama"): (170, 210, 240)}
 SKIN = (240, 200, 160)
@@ -81,6 +90,10 @@ for cid, outfit, hair, shirt, pants in sheets():
         continue
     with open(f"{game}/data/characters/{cid}.ron", "w") as f:
         hp, mp = STATS[cid]
+        atk, dfn, shot = BATTLE[cid]
+        r, g, b = shirt
         f.write(f'(\n    name_key: "char_{cid}",\n    sprite: "{cid}",\n    outfit: "default",\n'
-                f'    max_hp: {hp},\n    max_mp: {mp},\n)\n')
+                f'    max_hp: {hp},\n    max_mp: {mp},\n'
+                f'    attack: {atk},\n    defense: {dfn},\n    soul_tint: ({r}, {g}, {b}),\n'
+                f'    shot: {shot},\n)\n')
 print("ok")

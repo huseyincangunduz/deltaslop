@@ -28,11 +28,14 @@ pub enum Action {
     Reload,
     /// F2 (debug, until the menu exists): next party member becomes leader.
     CycleLeader,
+    /// A / S: control the previous / next member in battle.
+    PrevMember,
+    NextMember,
 }
 
 impl Action {
     /// All actions, in index order. Used to iterate and to size arrays.
-    pub const ALL: [Action; 11] = [
+    pub const ALL: [Action; 13] = [
         Action::Up,
         Action::Down,
         Action::Left,
@@ -44,6 +47,8 @@ impl Action {
         Action::DebugOverlay,
         Action::Reload,
         Action::CycleLeader,
+        Action::PrevMember,
+        Action::NextMember,
     ];
     pub const COUNT: usize = Self::ALL.len();
 
@@ -78,6 +83,8 @@ impl Default for KeyBindings {
                 Action::DebugOverlay => vec![F1],
                 Action::Reload => vec![F5],
                 Action::CycleLeader => vec![F2],
+                Action::PrevMember => vec![A],
+                Action::NextMember => vec![S],
             }
         });
         Self { keys }

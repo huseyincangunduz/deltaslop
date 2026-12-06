@@ -10,6 +10,7 @@ python3 tools/assets/gen_chars.py games/demo   # characters, portraits, characte
 python3 tools/assets/gen_props.py games/demo   # props
 python3 tools/assets/gen_audio.py games/demo   # music and sound effects (WAV)
 python3 tools/assets/gen_novel.py games/demo   # full-body images and backgrounds
+python3 tools/assets/gen_battle.py games/demo  # battle enemy, bullets, background, music
 ```
 
 Running them on the current repo reproduces the committed files byte for byte.

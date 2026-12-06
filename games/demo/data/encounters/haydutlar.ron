@@ -1,0 +1,7 @@
+// `battle haydutlar` in story/bahce.story.
+(
+    enemies: ["haydut", "haydut"],
+    background: "orman",   // assets/battle/bg/orman.png
+    music: "savas",        // the script's `music` wins over this
+    attack_time: 6.0,
+)

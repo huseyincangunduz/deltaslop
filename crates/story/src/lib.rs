@@ -14,4 +14,4 @@ pub use ast::Program;
 pub use error::ScriptError;
 pub use eval::ObjectRef;
 pub use parser::{parse_expr, parse_file, parse_files};
-pub use vm::{Command, MenuChoice, Reply, Request, ThreadId, Vm};
+pub use vm::{BattleOutcome, Command, MenuChoice, Reply, Request, ThreadId, Vm};

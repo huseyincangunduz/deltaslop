@@ -2,7 +2,7 @@
 //! and routes script commands to whoever carries them out.
 //!
 //! Order inside one frame:
-//! 0. if the menu is open, only the menu runs (the world is paused);
+//! 0. if a battle or the menu is open, only that runs (the world is paused);
 //! 1. the dialogue box takes input and may answer a waiting script;
 //! 2. the world updates (player control only when nothing else has it);
 //! 3. the screen fade advances;
@@ -13,9 +13,10 @@ use std::path::{Path, PathBuf};
 use data::{CharacterDef, GameState, SaveFile, SavePolicy, Slot};
 use macroquad::prelude::*;
 use story::ast::ShowKind;
-use story::{Command, Reply, ThreadId, Vm};
+use story::{BattleOutcome, Command, Reply, ThreadId, Vm};
 
 use crate::audio::Audio;
+use crate::battle::BattleScene;
 use crate::dialogue::DialogueBox;
 use crate::game_over::{GameOverAction, GameOverScreen};
 use crate::input::{Action, InputState};
@@ -48,6 +49,14 @@ struct FadeAnim {
     secs: f32,
 }
 
+struct ActiveBattle {
+    scene: BattleScene,
+    /// The script waiting for the outcome.
+    thread: ThreadId,
+    /// Music to bring back afterwards.
+    music_before: Option<String>,
+}
+
 pub struct Game {
     shared: Shared,
     texts: Texts,
@@ -60,6 +69,8 @@ pub struct Game {
     novel: NovelScene,
     /// The default game over screen; while it is up, nothing else runs.
     game_over: Option<GameOverScreen>,
+    /// A running `battle`; the world and the scripts wait meanwhile.
+    battle: Option<ActiveBattle>,
     audio: Audio,
     /// Set while a loaded save opens its room: the saved music wins over
     /// the room's `music` property that one time.
@@ -128,6 +139,7 @@ impl Game {
             dialogue,
             novel,
             game_over: None,
+            battle: None,
             audio,
             keep_saved_music: loaded,
             fade: ScreenFade::default(),
@@ -209,6 +221,12 @@ impl Game {
                 GameOverAction::Load(file) => Some(GameExit::Load(file)),
                 GameOverAction::ToTitle => Some(GameExit::ToTitle),
             };
+        }
+        if let Some(b) = &mut self.battle {
+            if let Some(outcome) = b.scene.update(input, dt) {
+                self.finish_battle(outcome);
+            }
+            return None;
         }
         if self.menu.is_some() {
             return self.update_menu(input);
@@ -409,6 +427,9 @@ impl Game {
             Command::NovelEnd => self.novel.end(),
             Command::Bg(name) => self.novel.set_bg(&name),
             Command::GameOver => self.start_game_over(),
+            Command::Battle { encounter, music } => {
+                self.start_battle(thread, &encounter, music.as_deref())
+            }
             Command::Teleport { room, spawn } => {
                 self.explore.teleport(&room, &spawn);
                 // RoomEntered is picked up by the next explore.update.
@@ -451,6 +472,61 @@ impl Game {
         }
     }
 
+    // ---- Battle ----
+
+    fn start_battle(&mut self, thread: ThreadId, encounter: &str, music: Option<&str>) {
+        let Some((scene, enc_music)) = BattleScene::start(
+            &self.shared.game_dir,
+            &self.shared.config,
+            &self.state,
+            &self.texts,
+            self.shared.painter.clone(),
+            encounter,
+        ) else {
+            self.vm.reply(thread, Reply::Battle(BattleOutcome::Win));
+            return;
+        };
+        log::info!("battle {encounter}");
+        let music_before = self.state.music.clone();
+        // `battle ... music <id>` wins over the encounter's music.
+        if let Some(id) = music.or((!enc_music.is_empty()).then_some(enc_music.as_str())) {
+            self.set_music(Some(id), 0.0);
+        }
+        self.dialogue.close();
+        self.battle = Some(ActiveBattle {
+            scene,
+            thread,
+            music_before,
+        });
+    }
+
+    /// Writes HP back, hands out EXP and money on a win, brings the music
+    /// back and lets the waiting script go on.
+    fn finish_battle(&mut self, outcome: BattleOutcome) {
+        let Some(b) = self.battle.take() else {
+            return;
+        };
+        let mut fighters = Vec::new();
+        for f in b.scene.results() {
+            self.state.member_mut(&f.id).hp = f.hp;
+            fighters.push((f.id.clone(), f.damage_taken));
+        }
+        if outcome == BattleOutcome::Win {
+            let (exp, money) = b.scene.rewards();
+            self.state.wallet = self.state.wallet.saturating_add(money);
+            let got =
+                self.state
+                    .give_battle_exp(exp, &fighters, self.shared.config.exp_damage_weight);
+            log::info!("battle won: +{money} money, exp {got:?}");
+        } else {
+            log::info!("battle lost");
+        }
+        if self.state.music != b.music_before {
+            self.set_music(b.music_before.as_deref(), 0.5);
+        }
+        self.vm.reply(b.thread, Reply::Battle(outcome));
+    }
+
     /// Shows the default game over screen. The VM has already stopped the
     /// main script and dropped queued ones.
     fn start_game_over(&mut self) {
@@ -487,6 +563,10 @@ impl Game {
     pub fn draw(&mut self) {
         if let Some(screen) = &self.game_over {
             screen.draw(&self.texts);
+            return;
+        }
+        if let Some(b) = &mut self.battle {
+            b.scene.draw(&self.texts, &self.shared.config);
             return;
         }
         // A novel scene covers the world completely.
@@ -537,6 +617,9 @@ impl Game {
             },
             self.state.play_time
         ));
+        if let Some(b) = &self.battle {
+            lines.push(format!("battle {:?}", b.scene.phase()));
+        }
         lines.push(format!(
             "script {}{}",
             if self.vm.main_busy() {

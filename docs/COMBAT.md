@@ -41,26 +41,48 @@ Giriş animasyonu
 
 ## 5. Veri
 
+> v1'de uygulanan biçim (M7). Kod: `crates/data/src/battle.rs`. Tüm alanlar isteğe bağlıdır.
+
 ```ron
-// data/enemies/haydut.ron
+// data/enemies/haydut.ron  (id = dosya adı)
 (
-    id: "haydut",
-    name_key: "enemy_haydut",
-    hp: 120, attack: 8, defense: 2, exp: 20, money: 50,
-    sprite: "haydut-battle",
-    patterns: ["yayilan_bicak", "yagmur"],   // savunma fazlarında sırayla/rastgele
+    name_key: "enemy_haydut",               // yoksa enemy_<id>
+    hp: 60, attack: 4, defense: 1, exp: 15, money: 20,
+    sprite: "haydut",                       // assets/battle/haydut.png; yoksa id
+    patterns: ["yayilan_bicak", "yaprak_yagmuru"],   // savunma fazlarında sırayla
 )
 
 // data/patterns/yayilan_bicak.ron
 (
-    duration: 6.0,
+    duration: 6.0,                          // savunma fazının süresi
     emitters: [
+        // at: Enemy | Top | Bottom | Left | Right (kenarlarda rastgele nokta)
+        // aim: AtPlayer | Inward (kenardan içeri) | Angle(derece; 0 = sağ, 90 = aşağı)
+        // every: 0 → tek atış. bullet: assets/battle/bullets/<ad>.png (sağa bakar, uçtuğu yöne döner)
         (at: Enemy, start: 0.0, every: 0.4, count: 5, spread_deg: 60,
-         speed: 140, bullet: "bicak", aim: AtPlayer),
+         speed: 140, bullet: "bicak", aim: AtPlayer, radius: 4),
     ],
 )
+
+// data/encounters/haydutlar.ron
+(
+    enemies: ["haydut", "haydut"],
+    background: "orman",                    // assets/battle/bg/orman.png; yoksa siyah
+    music: "savas",                         // script'teki `music` bunu ezer
+    attack_time: 6.0,                       // saldırı fazı süresi
+)
+
+// data/characters/ada.ron içinde savaş alanları
+(
+    attack: 6, defense: 1,
+    soul_tint: (220, 90, 90),               // kontrol edilirken ruhun rengi; yoksa beyaz
+    shot: (every: 0.18, count: 1, spread_deg: 0, speed: 380, power: 1.0),
+)
 ```
-Encounter tanımı (birden çok düşman, arka plan, müzik) `data/encounters/*.ron`.
+- `encounters/<id>.ron` yoksa ama `enemies/<id>.ron` varsa, `battle <id>` o tek düşmanla savaşır.
+- Hasar: `max(1, saldırı − savunma)`. Kontrol edilen üyenin atışı `attack × power`; diğer üyeler 0,9 sn'de bir `attack × 0,5` ile düşmanlara sırayla otomatik ateş eder.
+- `game.ron`: `battle_party_max` (varsayılan 4, motor üst sınırı 20), `exp_damage_weight` (0,5), `soul_sprite` (`assets/battle/` içinde; yoksa yerleşik elmas).
+- Tuşlar: oklar hareket, `Z` ateş (basılı tut), `A`/`S` veya `Shift + sol/sağ` karakter değiştir.
 
 ## 6. Sonuç
 - `battle` komutu iki sonuç üretir: `win` / `lose`.
@@ -70,8 +92,9 @@ Encounter tanımı (birden çok düşman, arka plan, müzik) `data/encounters/*.
 ---
 
 ## 7. Açık sorular
-- Savaşta en fazla kaç kişi aktif olabilir? (Öneri: 4)
-- Faz süreleri sabit mi, düşmana göre mi değişir?
-- Ruhun karaktere özel renk tonu (`soul_tint`) kalsın mı, sadece parti paneli vurgusu yeterli mi?
+- ~~Savaşta en fazla kaç kişi aktif olabilir?~~ → `battle_party_max`, varsayılan 4, en fazla 20 (M7).
+- ~~Faz süreleri sabit mi, düşmana göre mi değişir?~~ → savunma: desenin `duration`'ı; saldırı: encounter'ın `attack_time`'ı (M7).
+- ~~`soul_tint` kalsın mı?~~ → kaldı, panel vurgusuyla birlikte (M7).
+- ~~HP'si 0 olan üye~~ → düşer, ruh sıradakine geçer; herkes düşerse `lose`. Kaldırma (eşya) henüz yok (M7).
 - Rastgele karşılaşma olacak mı, yoksa sadece haritada görünen düşmanlar mı? (Öneri: sadece görünen düşmanlar, `on_touch`)
 - §4'teki fikirlerden hangileri v1'e girer?

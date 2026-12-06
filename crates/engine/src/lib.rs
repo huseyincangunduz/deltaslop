@@ -2,6 +2,7 @@
 
 pub mod assets;
 pub mod audio;
+pub mod battle;
 pub mod dialogue;
 pub mod game;
 pub mod game_over;

@@ -295,6 +295,54 @@ impl GameState {
             .collect()
     }
 
+    /// Battle EXP (DESIGN.md §3): `fighters` are the members who fought,
+    /// with the damage each took. Members who are down get nothing. A
+    /// `weight` share of `total` follows damage taken, the rest is split
+    /// evenly; if nobody took damage, all of it is split evenly. Points
+    /// left over from rounding go to whoever took the most damage.
+    pub fn give_battle_exp(
+        &mut self,
+        total: u64,
+        fighters: &[(String, u64)],
+        weight: f32,
+    ) -> Vec<(String, u64)> {
+        let up: Vec<&(String, u64)> = fighters
+            .iter()
+            .filter(|(id, _)| self.members.get(id).is_none_or(|m| !m.is_down()))
+            .collect();
+        if up.is_empty() {
+            return Vec::new();
+        }
+        let damage_sum: u64 = up.iter().map(|(_, d)| d).sum();
+        let weighted = if damage_sum == 0 {
+            0
+        } else {
+            (total as f64 * f64::from(weight.clamp(0.0, 1.0))).floor() as u64
+        };
+        let even = (total - weighted) / up.len() as u64;
+        let mut got: Vec<(String, u64)> = up
+            .iter()
+            .map(|(id, d)| {
+                // u128: `weighted * d` may not fit in u64.
+                let share = (u128::from(weighted) * u128::from(*d))
+                    .checked_div(u128::from(damage_sum))
+                    .unwrap_or(0) as u64;
+                (id.clone(), even + share)
+            })
+            .collect();
+        let rest = total - got.iter().map(|(_, n)| n).sum::<u64>();
+        // `max_by_key` keeps the last of equal maxima; reversing makes the
+        // earliest member win ties.
+        if let Some(i) = (0..up.len()).rev().max_by_key(|&i| up[i].1) {
+            got[i].1 += rest;
+        }
+        for (id, n) in &got {
+            let m = self.member_mut(id);
+            m.exp = m.exp.saturating_add(*n);
+        }
+        got
+    }
+
     pub fn room_value(&self, room: &str, object: &str, field: &str) -> Value {
         self.room_state
             .get(room)
@@ -384,6 +432,33 @@ mod tests {
             s.member_mut(id).hp = 0;
         }
         assert!(s.give_exp(10, None).is_empty());
+    }
+
+    #[test]
+    fn battle_exp_follows_damage_taken() {
+        let mut s = party(&["a", "b", "c", "d"]);
+        s.member_mut("d").hp = 0;
+        let fighters = |v: &[(&str, u64)]| -> Vec<(String, u64)> {
+            v.iter().map(|(id, d)| (id.to_string(), *d)).collect()
+        };
+        // 50 by damage (a 37, b 12), 50 evenly (16 each), 3 left → a.
+        // `d` is down: no EXP, and its damage does not count.
+        let got = s.give_battle_exp(
+            100,
+            &fighters(&[("a", 30), ("b", 10), ("c", 0), ("d", 99)]),
+            0.5,
+        );
+        let want = fighters(&[("a", 56), ("b", 28), ("c", 16)]);
+        assert_eq!(got, want);
+        assert_eq!(s.members["a"].exp, 56);
+        assert_eq!(s.members["d"].exp, 0);
+        // Nobody hurt: all even, the rest to the first.
+        let mut s = party(&["a", "b", "c"]);
+        let got = s.give_battle_exp(10, &fighters(&[("a", 0), ("b", 0), ("c", 0)]), 0.5);
+        assert_eq!(got, fighters(&[("a", 4), ("b", 3), ("c", 3)]));
+        // Weight 1: all by damage.
+        let got = s.give_battle_exp(9, &fighters(&[("a", 1), ("b", 2)]), 1.0);
+        assert_eq!(got, fighters(&[("a", 3), ("b", 6)]));
     }
 
     #[test]

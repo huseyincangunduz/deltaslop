@@ -212,14 +212,20 @@ label kader_tasi:
             end
 
 label gelecek:
-    # Sonraki kilometre taşlarının komutları: parse edilir, şimdilik
-    # uyarıyla atlanır (konsola bakın).
-    sign "Bu tabela henüz gelmemiş komutları dener. Uyarılar konsolda."  #line:bahce_054
-    camera shake
+    # M7: savaş. Karşılaşma: data/encounters/haydutlar.ron (iki haydut,
+    # orman arka planı). `music savas` karşılaşmanın müziğini ezer.
+    # Savaşta: oklar hareket, Z ateş, A/S veya Shift+sol/sağ karakter değiştir.
+    sign "Tabelanın arkasından iki haydut fırladı!"  #line:bahce_054
     battle haydutlar music savas:
         on win:
-            narrator "Kazandın."  #line:bahce_056
+            narrator "Haydutlar kaçıp gitti. Kazandın!"  #line:bahce_056
         on lose:
-            game_over
+            # `on lose:` yazılmasaydı game over olurdu (o da _hooks.story'deki
+            # `on game_over:` ile değiştirilebilir). Burada kendi sonumuz var.
+            narrator "Haydutlar seni yere serip kaçtı..."  #line:bahce_070
+            heal party
+            narrator "Biraz dinlendikten sonra kendine geldin."  #line:bahce_071
+    # Henüz tasarlanmamış komutlar: parse edilir, uyarıyla atlanır.
+    camera shake
     credits
     sign "Hepsi bu kadar."  #line:bahce_057

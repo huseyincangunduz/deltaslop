@@ -1,0 +1,8 @@
+// Fans of knives thrown from the enemy at the soul.
+(
+    duration: 6.0,
+    emitters: [
+        (at: Enemy, start: 0.3, every: 0.9, count: 3, spread_deg: 40,
+         speed: 130, bullet: "bicak", aim: AtPlayer, radius: 3),
+    ],
+)

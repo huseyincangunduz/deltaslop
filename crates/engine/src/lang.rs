@@ -74,6 +74,11 @@ impl Texts {
         self.name(&key, id)
     }
 
+    /// An enemy's name from its `name_key`, or its id.
+    pub fn enemy(&self, def: &data::EnemyDef) -> String {
+        self.name(&def.name_key, &def.id)
+    }
+
     pub fn item(&self, id: &str) -> String {
         self.name(&format!("item_{id}"), id)
     }

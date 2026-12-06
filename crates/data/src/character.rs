@@ -7,6 +7,10 @@
 //!     outfit: "default",      // starting outfit
 //!     max_hp: 20,             // starting stats
 //!     max_mp: 10,
+//!     attack: 5,              // battle (COMBAT.md)
+//!     defense: 0,
+//!     soul_tint: (255, 90, 90), // soul colour while this one is controlled
+//!     shot: (every: 0.25, count: 1, speed: 360),
 //! )
 //! ```
 
@@ -14,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::battle::ShotDef;
 use crate::DataError;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -30,6 +35,13 @@ pub struct CharacterDef {
     /// question (DESIGN.md §12).
     pub max_hp: i32,
     pub max_mp: i32,
+    /// Battle stats. Growth with level is still open (DESIGN.md §12).
+    pub attack: i32,
+    pub defense: i32,
+    /// Soul colour (RGB) while this character is controlled; none → white.
+    pub soul_tint: Option<(u8, u8, u8)>,
+    /// Own shot pattern in the attack phase.
+    pub shot: ShotDef,
 }
 
 impl Default for CharacterDef {
@@ -41,6 +53,10 @@ impl Default for CharacterDef {
             outfit: "default".to_string(),
             max_hp: 20,
             max_mp: 10,
+            attack: 5,
+            defense: 0,
+            soul_tint: None,
+            shot: ShotDef::default(),
         }
     }
 }
@@ -64,7 +80,7 @@ impl CharacterDef {
     }
 
     pub fn from_ron_str(src: &str, path: &Path, id: &str) -> Result<Self, DataError> {
-        let mut def: CharacterDef = ron::from_str(src).map_err(|e| DataError::from_ron(path, e))?;
+        let mut def: CharacterDef = crate::battle::parse(src, path)?;
         def.id = id.to_string();
         if def.sprite.is_empty() {
             def.sprite = id.to_string();
@@ -138,6 +154,16 @@ mod tests {
         assert_eq!(def.outfit, "default");
         assert_eq!(def.name_key, "char_ada");
         assert_eq!(def.sprite_name("pajama"), "ada-pajama");
+        assert_eq!((def.attack, def.soul_tint), (5, None));
+        let def = CharacterDef::from_ron_str(
+            "(attack: 9, soul_tint: (255, 0, 0), shot: (count: 3, spread_deg: 20))",
+            Path::new("ada.ron"),
+            "ada",
+        )
+        .unwrap();
+        assert_eq!(def.attack, 9);
+        assert_eq!(def.soul_tint, Some((255, 0, 0)));
+        assert_eq!((def.shot.count, def.shot.every), (3, 0.25));
 
         let def = CharacterDef::from_ron_str(
             r#"(sprite: "ada_alt", outfit: "wet")"#,

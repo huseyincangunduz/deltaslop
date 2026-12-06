@@ -4,4 +4,8 @@
     outfit: "default",
     max_hp: 18,
     max_mp: 16,
+    attack: 6,
+    defense: 0,
+    soul_tint: (110, 190, 110),
+    shot: (every: 0.6, speed: 260, power: 2.5),
 )

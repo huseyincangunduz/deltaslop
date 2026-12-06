@@ -67,6 +67,13 @@ pub struct GameConfig {
     pub save_slots: u32,
     /// Money units, any order (DESIGN.md §3). Empty → plain numbers.
     pub currency: Vec<Currency>,
+    /// Battle: how many party members fight (the first ones). The engine
+    /// allows at most 20.
+    pub battle_party_max: u32,
+    /// Share of battle EXP given by damage taken (DESIGN.md §3).
+    pub exp_damage_weight: f32,
+    /// Soul image in `assets/battle/`; empty → a built-in diamond.
+    pub soul_sprite: String,
     /// Volumes, 0.0–1.0.
     pub music_volume: f32,
     pub sfx_volume: f32,
@@ -132,6 +139,9 @@ impl Default for GameConfig {
             save_mode: SavePolicy::Anywhere,
             save_slots: 3,
             currency: Vec::new(),
+            battle_party_max: 4,
+            exp_damage_weight: 0.5,
+            soul_sprite: String::new(),
             music_volume: 0.7,
             sfx_volume: 1.0,
         }
@@ -204,6 +214,20 @@ mod tests {
         assert_eq!((cfg.font_size, cfg.font_smooth), (18, true));
         let cfg = GameConfig::from_ron_str(r#"(font_size: 16, font_smooth: false)"#, p()).unwrap();
         assert_eq!((cfg.font_size, cfg.font_smooth), (16, false));
+        assert_eq!(cfg.line_height, None);
+        // Optional fields work with and without `Some(...)`.
+        let cfg = GameConfig::from_ron_str(r#"(line_height: 20)"#, p()).unwrap();
+        assert_eq!(cfg.line_height, Some(20));
+        let cfg = GameConfig::from_ron_str(r#"(line_height: Some(30))"#, p()).unwrap();
+        assert_eq!(cfg.line_height, Some(30));
+    }
+
+    #[test]
+    fn battle_settings() {
+        let cfg = GameConfig::from_ron_str("()", p()).unwrap();
+        assert_eq!((cfg.battle_party_max, cfg.exp_damage_weight), (4, 0.5));
+        let cfg = GameConfig::from_ron_str("(battle_party_max: 20)", p()).unwrap();
+        assert_eq!(cfg.battle_party_max, 20);
     }
 
     #[test]

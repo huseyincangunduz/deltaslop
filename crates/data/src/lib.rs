@@ -2,6 +2,7 @@
 //!
 //! This crate must not depend on macroquad so it can be tested without a window.
 
+pub mod battle;
 pub mod character;
 pub mod dir;
 pub mod error;
@@ -13,6 +14,7 @@ pub mod sprite;
 pub mod state;
 pub mod tiled;
 
+pub use battle::{Aim, EmitFrom, Emitter, EncounterDef, EnemyDef, PatternDef, ShotDef};
 pub use character::CharacterDef;
 pub use dir::Dir;
 pub use error::DataError;

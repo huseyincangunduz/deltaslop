@@ -10,6 +10,7 @@
     "char_cem": "Cem",
     "char_deniz": "Deniz",
     "char_cinar": "Chinar",
+    "enemy_haydut": "Bandit",
 
     // Items, rooms, currencies
     "item_elma": "Apple",

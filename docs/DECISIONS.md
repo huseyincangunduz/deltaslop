@@ -91,3 +91,12 @@ Tasarımı netleştiren küçük kararlar. Her satır: tarih — karar — kısa
 - 2026-12-06 — (M6) Demo novel görselleri `tools/assets/gen_novel.py` ile üretilir (yer tutucu).
 - 2026-12-07 — game.ron `font_size` (varsayılan 18, 6–64 aralığına kırpılır) ve `font_smooth` (varsayılan true; false → font atlası `Nearest` filtre, piksel fontlar için). Başlık/game over yazı boyutları (36/40) değişmedi.
 - 2026-12-07 — game.ron `line_height` (varsayılan `font_size + 6`, fonttan küçükse font boyutuna çekilir). Diyalog kutusu 4 satır + portreye göre büyür; menüler ve isim etiketi de buna göre ölçeklenir. `game.ron` RON `implicit_some` ile okunur: isteğe bağlı alanlar `Some(...)` yazmadan verilebilir.
+- 2026-12-07 — (M7) HP'si 0'a düşen üye "düşer": seçilemez, ruh sıradaki ayakta olan üyeye geçer; herkes düşerse `lose`. Düşeni kaldırmak (eşya) v1'de yok.
+- 2026-12-07 — (M7) Savunma fazı süresi desenin `duration`'ından, saldırı fazı süresi encounter verisinden gelir (yazılmazsa 6 sn).
+- 2026-12-07 — (M7) Savaşa partinin ilk N üyesi katılır: `game.ron` `battle_party_max` (varsayılan 4, motor üst sınırı 20). Demo: 4.
+- 2026-12-07 — (M7) Kontrol edilen karakter hem ruhun rengi (`soul_tint`, karakter verisinde; yoksa beyaz) hem parti panelindeki vurgu ile gösterilir.
+- 2026-12-07 — (M7) Hasar `max(1, saldırı − savunma)`. Diğer üyeler 0,9 sn'de bir, saldırının yarısıyla, düşmanlara sırayla otomatik ateş eder. Vurulunca 1 sn dokunulmazlık (ruh yanıp söner). Karakter değiştirme bekleme süresi 0,3 sn. Tuşlar: `A`/`S` (yeni `PrevMember`/`NextMember` eylemleri) veya `Shift + sol/sağ`.
+- 2026-12-07 — (M7) Savunma fazında ayakta kalan her düşman sıradaki desenini aynı anda oynatır; faz en uzun desen kadar sürer. Hiç desen yoksa savunma fazı atlanır. Mermi rastgeleliği sabit tohumlu (savaş her seferinde aynı oynar).
+- 2026-12-07 — (M7) Karşılaşma bulunamazsa uyarı loglanır ve savaş kazanılmış sayılır (script devam eder). `encounters/<id>.ron` yoksa aynı id'li düşman tek başına karşılaşma olur. Eksik düşman → varsayılan statlar; eksik desen → atlanır.
+- 2026-12-07 — (M7) Savaş görselleri `assets/battle/` altında: düşman `<sprite>.png`, mermi `bullets/<ad>.png` (sağa bakar, uçtuğu yöne döndürülür), arka plan `bg/<ad>.png`. Kazanınca düşmanların `money` toplamı cüzdana eklenir. Savaştan sonra önceki müzik geri gelir.
+- 2026-12-07 — (M7) Kaybedilen savaşta üyelerin HP'si 0 kalır; `on lose:` ile devam eden script'ler partiyi kendisi iyileştirmeli (demo: `heal party`). Savaş sırasında menü, kayıt ve diğer script'ler bekler.

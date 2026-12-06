@@ -35,6 +35,14 @@
     run_step_time: 0.1,
     tap_threshold: 0.08,
 
+    // Battle (docs/COMBAT.md): the first battle_party_max members fight
+    // (the engine allows up to 20). Of the EXP won, exp_damage_weight is
+    // shared by damage taken, the rest evenly. soul_sprite: an image in
+    // assets/battle/ (tinted with each character's soul_tint); leave it
+    // out for the built-in diamond.
+    battle_party_max: 4,
+    exp_damage_weight: 0.5,
+
     // Saving: anywhere | points_only | disabled (scripts: save_mode).
     save_mode: anywhere,
     save_slots: 3,
