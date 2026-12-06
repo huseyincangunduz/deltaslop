@@ -14,7 +14,9 @@ pub mod sprite;
 pub mod state;
 pub mod tiled;
 
-pub use battle::{Aim, EmitFrom, Emitter, EncounterDef, EnemyDef, PatternDef, ShotDef};
+pub use battle::{
+    Aim, EmitFrom, Emitter, EncounterDef, EnemyDef, EnemySoulDef, PatternDef, ShotDef, SoulBehavior,
+};
 pub use character::CharacterDef;
 pub use dir::Dir;
 pub use error::DataError;

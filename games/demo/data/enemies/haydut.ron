@@ -9,4 +9,7 @@
     sprite: "haydut",
     // Defense phases play these in turn.
     patterns: ["yayilan_bicak", "yaprak_yagmuru"],
+    // Its soul in the attack phase: runs when you come close.
+    // Other behaviors: Wander (drifts around), Chase (comes at you, hurts on touch).
+    soul: (behavior: Flee, speed: 70, radius: 7, color: (200, 120, 230)),
 )

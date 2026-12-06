@@ -309,8 +309,27 @@ impl BattleScene {
             }
         }
 
+        if self.sim.phase == Phase::Attack {
+            self.draw_foe_souls();
+        }
         if self.sim.phase != Phase::Intro {
             self.draw_soul();
+        }
+    }
+
+    /// Enemy souls: a coloured ball with a dark core, white while hit.
+    fn draw_foe_souls(&self) {
+        for foe in self.sim.foes.iter().filter(|f| !f.is_down()) {
+            let r = foe.def.soul.radius;
+            let (cr, cg, cb) = foe.def.soul.color.unwrap_or((230, 70, 70));
+            let color = if foe.flash > 0.0 {
+                WHITE
+            } else {
+                Color::from_rgba(cr, cg, cb, 255)
+            };
+            let p = foe.soul;
+            draw_circle(p.x, p.y, r, color);
+            draw_circle(p.x, p.y, r * 0.4, Color::new(0.1, 0.05, 0.1, 1.0));
         }
     }
 

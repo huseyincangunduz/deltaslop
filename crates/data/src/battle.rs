@@ -8,6 +8,8 @@
 //!     hp: 120, attack: 8, defense: 2, exp: 20, money: 50,
 //!     sprite: "haydut",                // assets/battle/haydut.png
 //!     patterns: ["yayilan_bicak"],     // defense phases, in turn
+//!     // Its soul in the arena during the attack phase.
+//!     soul: (behavior: Flee, speed: 70, radius: 7, color: (230, 80, 80)),
 //! )
 //!
 //! // data/patterns/yayilan_bicak.ron
@@ -54,6 +56,42 @@ pub struct EnemyDef {
     pub sprite: String,
     /// Patterns played in the defense phases, one after another.
     pub patterns: Vec<String>,
+    /// Its soul in the arena during the attack phase.
+    pub soul: EnemySoulDef,
+}
+
+/// How an enemy's soul moves in the attack phase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum SoulBehavior {
+    /// Runs from the player's soul when it comes close; wanders otherwise.
+    Flee,
+    /// Drifts to random points of the arena.
+    Wander,
+    /// Comes at the player's soul; touching it hurts like a bullet.
+    Chase,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct EnemySoulDef {
+    pub behavior: SoulBehavior,
+    /// Pixels per second.
+    pub speed: f32,
+    /// Hit radius in pixels.
+    pub radius: f32,
+    /// RGB; none → red.
+    pub color: Option<(u8, u8, u8)>,
+}
+
+impl Default for EnemySoulDef {
+    fn default() -> Self {
+        Self {
+            behavior: SoulBehavior::Flee,
+            speed: 70.0,
+            radius: 7.0,
+            color: None,
+        }
+    }
 }
 
 impl Default for EnemyDef {
@@ -68,6 +106,7 @@ impl Default for EnemyDef {
             money: 0,
             sprite: String::new(),
             patterns: Vec::new(),
+            soul: EnemySoulDef::default(),
         }
     }
 }
@@ -337,6 +376,16 @@ mod tests {
         assert_eq!(e.name_key, "enemy_haydut");
         assert_eq!(e.sprite, "haydut");
         assert_eq!(EnemyDef::fallback("kurt").name_key, "enemy_kurt");
+        assert_eq!(e.soul.behavior, SoulBehavior::Flee);
+        let e = EnemyDef::from_ron_str(
+            "(soul: (behavior: Chase, speed: 40, color: (1, 2, 3)))",
+            p(),
+            "kurt",
+        )
+        .unwrap();
+        assert_eq!(e.soul.behavior, SoulBehavior::Chase);
+        assert_eq!((e.soul.speed, e.soul.radius), (40.0, 7.0));
+        assert_eq!(e.soul.color, Some((1, 2, 3)));
     }
 
     #[test]

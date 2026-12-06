@@ -5,7 +5,7 @@
 
 **Sabit kararlar**
 - Gerçek zamanlı kurşun cehennemi; saldırı ve savunma fazları dönüşümlü.
-- Arenada **tek bir ruh** var; o an kontrol edilen karakteri temsil eder.
+- Oyuncunun arenada **tek bir ruhu** var; o an kontrol edilen karakteri temsil eder. Saldırı fazında düşmanların ruhları da arenaya girer ve hasar yalnızca onlara verilir (M7 sonrası eklendi).
 - Diğer parti üyeleri otomatik saldırır; karakterler arasında tuşla geçiş yapılır.
 - **Duygu sistemi savaşı etkilemez** (duygular yalnızca anlatıya aittir, bkz. `DESIGN.md` §3).
 - Sonuç ikilidir: `win` / `lose`. `lose` varsayılan olarak game over tetikler, override edilebilir.
@@ -24,8 +24,9 @@ Giriş animasyonu
 ## 2. Saldırı fazı
 - Ekranda arena + düşman(lar) ve **tek bir "ruh"**. Oyuncu bu ruhu ok tuşlarıyla hareket ettirir. Ruhun görseli oyun başına tanımlanır (`game.ron`: `soul_sprite`); kalp zorunlu değil.
 - Ruh her zaman **o an kontrol edilen karakteri** temsil eder (başta lider). Diğer üyelerin arenada ruhu yoktur.
-- **Z**: kontrol edilen karakter kendi atış desenini ruhun konumundan ateşler (her karakterin farklı: düz, yayılan, yavaş-güçlü...).
-- Diğer üyeler **otomatik** saldırır: atışları arenanın kenarındaki sabit konumlarından (parti paneli/portre alanı) çıkar, daha düşük hasar verir.
+- **Düşman ruhları**: saldırı fazı başlarken ayakta kalan her düşmanın ruhu arenanın üstüne dizilir ve düşmanın verisindeki davranışla hareket eder: `Flee` (oyuncu yaklaşınca kaçar, duvara sıkışınca yana kayar), `Wander` (rastgele dolaşır), `Chase` (üstüne gelir, dokunursa mermi gibi hasar verir). Düşmanın üstteki görseli vurulmaz.
+- **Z**: kontrol edilen karakter kendi atış desenini ruhun konumundan, **ruhun son hareket ettiği yöne** ateşler (başta yukarı; her karakterin deseni farklı: düz, yayılan, yavaş-güçlü...). Bu atışlar arena duvarında biter.
+- Diğer üyeler **otomatik** saldırır: atışları parti panelindeki yerlerinden çıkıp düşman ruhlarına doğru gider, daha düşük hasar verir.
 - **Karakter değiştirme**: `A`/`S` (önceki/sonraki) veya `Shift + ok`. Ruh aynı yerde kalır, sadece temsil ettiği karakter değişir. Kimin kontrol edildiği; ruhun karaktere özel renk tonu (`soul_tint`, karakter verisinde) ve parti panelinde vurgulanan üye ile gösterilir. Kısa bir bekleme süresi (cooldown) ile spam engellenir.
 - Faz sonunda sayaç dolar → savunma fazı.
 
@@ -50,6 +51,8 @@ Giriş animasyonu
     hp: 60, attack: 4, defense: 1, exp: 15, money: 20,
     sprite: "haydut",                       // assets/battle/haydut.png; yoksa id
     patterns: ["yayilan_bicak", "yaprak_yagmuru"],   // savunma fazlarında sırayla
+    // saldırı fazındaki ruhu. behavior: Flee | Wander | Chase. color yoksa kırmızı.
+    soul: (behavior: Flee, speed: 70, radius: 7, color: (200, 120, 230)),
 )
 
 // data/patterns/yayilan_bicak.ron
@@ -80,7 +83,7 @@ Giriş animasyonu
 )
 ```
 - `encounters/<id>.ron` yoksa ama `enemies/<id>.ron` varsa, `battle <id>` o tek düşmanla savaşır.
-- Hasar: `max(1, saldırı − savunma)`. Kontrol edilen üyenin atışı `attack × power`; diğer üyeler 0,9 sn'de bir `attack × 0,5` ile düşmanlara sırayla otomatik ateş eder.
+- Hasar: `max(1, saldırı − savunma)`. Kontrol edilen üyenin atışı `attack × power`; diğer üyeler 0,9 sn'de bir `attack × 0,5` ile düşman ruhlarına sırayla otomatik ateş eder.
 - `game.ron`: `battle_party_max` (varsayılan 4, motor üst sınırı 20), `exp_damage_weight` (0,5), `soul_sprite` (`assets/battle/` içinde; yoksa yerleşik elmas).
 - Tuşlar: oklar hareket, `Z` ateş (basılı tut), `A`/`S` veya `Shift + sol/sağ` karakter değiştir.
 

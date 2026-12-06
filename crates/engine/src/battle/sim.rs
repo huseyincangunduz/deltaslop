@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use data::battle::damage;
-use data::{Aim, EmitFrom, Emitter, EnemyDef, PatternDef, ShotDef};
+use data::{Aim, EmitFrom, Emitter, EnemyDef, PatternDef, ShotDef, SoulBehavior};
 use macroquad::math::{vec2, Rect, Vec2};
 
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
@@ -36,6 +36,10 @@ const AUTO_POWER: f32 = 0.5;
 const AUTO_SPEED: f32 = 300.0;
 pub const SHOT_RADIUS: f32 = 3.0;
 const INTRO: f32 = 1.2;
+/// A fleeing enemy soul runs once the player's soul is this close.
+const FLEE_RANGE: f32 = 90.0;
+/// Seconds before a wandering soul picks a new point.
+const WANDER_TIME: f32 = 2.0;
 
 /// What the player does this frame.
 #[derive(Debug, Clone, Copy, Default)]
@@ -108,6 +112,10 @@ pub struct Foe {
     pub size: Vec2,
     /// Seconds left of the white "hit" flash.
     pub flash: f32,
+    /// Its soul in the arena (attack phase only).
+    pub soul: Vec2,
+    wander_to: Vec2,
+    wander_left: f32,
     next_pattern: usize,
 }
 
@@ -172,6 +180,8 @@ pub struct BattleSim {
     pub bullets: Vec<Bullet>,
     pub shots: Vec<Shot>,
     pub soul: Vec2,
+    /// Direction of the last move: where the controlled member shoots.
+    pub aim: Vec2,
     /// Index into `fighters` of the controlled member.
     pub current: usize,
     pub phase: Phase,
@@ -211,6 +221,9 @@ impl BattleSim {
                 ),
                 size: FOE_SIZE,
                 flash: 0.0,
+                soul: Vec2::ZERO,
+                wander_to: Vec2::ZERO,
+                wander_left: 0.0,
                 next_pattern: 0,
             })
             .collect();
@@ -219,7 +232,8 @@ impl BattleSim {
             foes,
             bullets: Vec::new(),
             shots: Vec::new(),
-            soul: vec2(ARENA.x + ARENA.w / 2.0, ARENA.y + ARENA.h / 2.0),
+            soul: vec2(ARENA.x + ARENA.w / 2.0, ARENA.y + ARENA.h * 0.75),
+            aim: vec2(0.0, -1.0),
             current: 0,
             phase: Phase::Intro,
             phase_time: 0.0,
@@ -294,8 +308,11 @@ impl BattleSim {
             }
             Phase::Attack => {
                 self.fire(dt, controls.fire);
+                self.move_foe_souls(dt);
                 self.move_shots(dt);
-                if self.foes.iter().all(Foe::is_down) {
+                if self.phase == Phase::Lost {
+                    // A chasing soul knocked out the last member.
+                } else if self.foes.iter().all(Foe::is_down) {
                     self.set_phase(Phase::Won, 0.0);
                 } else if self.phase_time >= self.phase_len {
                     self.start_defense();
@@ -321,8 +338,18 @@ impl BattleSim {
         self.running.clear();
     }
 
+    /// The enemies' souls enter the arena along its top, spread evenly.
     fn start_attack(&mut self) {
         self.set_phase(Phase::Attack, self.attack_time);
+        let up: Vec<usize> = (0..self.foes.len())
+            .filter(|&i| !self.foes[i].is_down())
+            .collect();
+        for (k, &i) in up.iter().enumerate() {
+            let x = ARENA.x + ARENA.w * (k + 1) as f32 / (up.len() + 1) as f32;
+            let foe = &mut self.foes[i];
+            foe.soul = vec2(x, ARENA.y + 30.0);
+            foe.wander_left = 0.0;
+        }
     }
 
     /// Every enemy still standing plays its next pattern; the phase lasts
@@ -356,12 +383,67 @@ impl BattleSim {
     }
 
     fn move_soul(&mut self, dt: f32, dir: Vec2) {
-        let p = self.soul + dir.normalize_or_zero() * SOUL_SPEED * dt;
-        let m = 6.0; // keep the whole soul image inside
-        self.soul = vec2(
-            p.x.clamp(ARENA.x + m, ARENA.x + ARENA.w - m),
-            p.y.clamp(ARENA.y + m, ARENA.y + ARENA.h - m),
-        );
+        let dir = dir.normalize_or_zero();
+        if dir != Vec2::ZERO {
+            self.aim = dir;
+        }
+        // 6: keep the whole soul image inside.
+        self.soul = in_arena(self.soul + dir * SOUL_SPEED * dt, 6.0);
+    }
+
+    /// Moves every enemy soul by its behaviour. A chasing soul that
+    /// touches the player's soul hurts like a bullet.
+    fn move_foe_souls(&mut self, dt: f32) {
+        let player = self.soul;
+        let mut touched = None;
+        for i in 0..self.foes.len() {
+            if self.foes[i].is_down() {
+                continue;
+            }
+            let def = self.foes[i].def.soul.clone();
+            let pos = self.foes[i].soul;
+            let away = pos - player;
+            let dir = match def.behavior {
+                SoulBehavior::Chase => -away.normalize_or_zero(),
+                SoulBehavior::Flee if away.length() < FLEE_RANGE => {
+                    let run = away.normalize_or(vec2(1.0, 0.0));
+                    flee_dir(pos, run, def.radius)
+                }
+                SoulBehavior::Flee | SoulBehavior::Wander => self.wander_dir(i, dt),
+            };
+            let next = in_arena(pos + dir * def.speed * dt, def.radius);
+            self.foes[i].soul = next;
+            if def.behavior == SoulBehavior::Chase
+                && next.distance(player) < def.radius + SOUL_RADIUS
+            {
+                touched = Some(self.foes[i].def.attack);
+            }
+        }
+        if let Some(attack) = touched {
+            if self.invulnerable <= 0.0 {
+                self.take_hit(attack);
+            }
+        }
+    }
+
+    /// Towards a random point of the arena, picked anew when reached or
+    /// after [`WANDER_TIME`].
+    fn wander_dir(&mut self, i: usize, dt: f32) -> Vec2 {
+        let r = self.foes[i].def.soul.radius;
+        self.foes[i].wander_left -= dt;
+        if self.foes[i].wander_left <= 0.0
+            || self.foes[i].soul.distance(self.foes[i].wander_to) < 4.0
+        {
+            let to = vec2(
+                ARENA.x + r + self.random() * (ARENA.w - 2.0 * r),
+                ARENA.y + r + self.random() * (ARENA.h - 2.0 * r),
+            );
+            let foe = &mut self.foes[i];
+            foe.wander_to = to;
+            foe.wander_left = WANDER_TIME;
+        }
+        let foe = &self.foes[i];
+        (foe.wander_to - foe.soul).normalize_or_zero()
     }
 
     /// The next member in `step` direction who is not down, starting at
@@ -388,13 +470,13 @@ impl BattleSim {
     }
 
     fn fire(&mut self, dt: f32, held: bool) {
-        // The controlled member shoots from the soul, straight up.
-        let soul = self.soul;
+        // The controlled member shoots from the soul, the way it last moved.
+        let (soul, aim) = (self.soul, self.aim.y.atan2(self.aim.x).to_degrees());
         let f = &mut self.fighters[self.current];
         f.reload = (f.reload - dt).max(0.0);
         if held && f.reload <= 0.0 {
             f.reload = f.shot.every.max(0.05);
-            for angle in fan(-90.0, f.shot.count, f.shot.spread_deg) {
+            for angle in fan(aim, f.shot.count, f.shot.spread_deg) {
                 self.shots.push(Shot {
                     pos: soul,
                     vel: dir_deg(angle) * f.shot.speed,
@@ -422,7 +504,7 @@ impl BattleSim {
             let f = &self.fighters[i];
             self.shots.push(Shot {
                 pos: from,
-                vel: (self.foes[target].pos - from).normalize_or_zero() * AUTO_SPEED,
+                vel: (self.foes[target].soul - from).normalize_or_zero() * AUTO_SPEED,
                 auto: true,
                 tint: f.tint,
                 attack: f.attack as f32 * AUTO_POWER,
@@ -446,15 +528,22 @@ impl BattleSim {
         let foes = &mut self.foes;
         self.shots.retain_mut(|s| {
             s.pos += s.vel * dt;
+            // Only the enemies' souls can be hit, not their pictures.
             if let Some(foe) = foes
                 .iter_mut()
-                .find(|f| !f.is_down() && f.rect().contains(s.pos))
+                .find(|f| !f.is_down() && f.soul.distance(s.pos) < f.def.soul.radius + SHOT_RADIUS)
             {
                 foe.hp -= damage(s.attack, foe.def.defense);
                 foe.flash = 0.15;
                 return false;
             }
-            on_screen(s.pos)
+            // The soul's own shots end at the arena wall; the others fly in
+            // from the party panel.
+            if s.auto {
+                on_screen(s.pos)
+            } else {
+                ARENA.contains(s.pos)
+            }
         });
     }
 
@@ -573,6 +662,52 @@ fn dir_deg(deg: f32) -> Vec2 {
     vec2(r.cos(), r.sin())
 }
 
+/// `p` moved inside the arena, `margin` pixels from its walls.
+fn in_arena(p: Vec2, margin: f32) -> Vec2 {
+    vec2(
+        p.x.clamp(ARENA.x + margin, ARENA.x + ARENA.w - margin),
+        p.y.clamp(ARENA.y + margin, ARENA.y + ARENA.h - margin),
+    )
+}
+
+/// A fleeing soul's direction: straight away from the player, but along
+/// a wall instead of into it, so it slips sideways out of reach. In a
+/// corner it is stuck: the player has cornered it.
+fn flee_dir(pos: Vec2, run: Vec2, r: f32) -> Vec2 {
+    let near = 4.0;
+    let mut d = run;
+    let centre = vec2(ARENA.x + ARENA.w / 2.0, ARENA.y + ARENA.h / 2.0);
+    let at_left = pos.x - (ARENA.x + r) < near && d.x < 0.0;
+    let at_right = (ARENA.x + ARENA.w - r) - pos.x < near && d.x > 0.0;
+    if at_left || at_right {
+        d.x = 0.0;
+        if d.y.abs() < 0.3 {
+            d.y = side(run.y, centre.y - pos.y);
+        }
+    }
+    let at_top = pos.y - (ARENA.y + r) < near && d.y < 0.0;
+    let at_bottom = (ARENA.y + ARENA.h - r) - pos.y < near && d.y > 0.0;
+    if at_top || at_bottom {
+        d.y = 0.0;
+        if d.x.abs() < 0.3 && !(at_left || at_right) {
+            d.x = side(run.x, centre.x - pos.x);
+        }
+    }
+    d.normalize_or_zero()
+}
+
+/// Which way to slide along a wall: the side away from the player, or
+/// towards the middle when the player is straight ahead. Deciding by the
+/// player keeps the choice steady; by the middle alone, a soul right at
+/// the middle would flip every frame.
+fn side(away: f32, to_middle: f32) -> f32 {
+    if away.abs() > 0.01 {
+        away.signum()
+    } else {
+        to_middle.signum()
+    }
+}
+
 fn on_screen(p: Vec2) -> bool {
     let m = 32.0;
     p.x > -m && p.y > -m && p.x < VIRTUAL_WIDTH as f32 + m && p.y < VIRTUAL_HEIGHT as f32 + m
@@ -586,15 +721,40 @@ mod tests {
         Fighter::new(id, id.into(), hp, hp, 10, 0, ShotDef::default(), None)
     }
 
+    /// An enemy whose soul stands still, right above the player's soul.
     fn enemy(hp: i32, patterns: &[&str]) -> (EnemyDef, String) {
         let def = EnemyDef {
             hp,
             attack: 5,
             patterns: patterns.iter().map(|s| s.to_string()).collect(),
+            soul: data::EnemySoulDef {
+                behavior: SoulBehavior::Wander,
+                speed: 0.0,
+                ..Default::default()
+            },
             ..EnemyDef::fallback("e")
         };
         (def, "e".into())
     }
+
+    fn moving_enemy(behavior: SoulBehavior, speed: f32) -> (EnemyDef, String) {
+        let (mut def, name) = enemy(1000, &[]);
+        def.soul.behavior = behavior;
+        def.soul.speed = speed;
+        (def, name)
+    }
+
+    fn attack_phase(party: Vec<Fighter>, foe: (EnemyDef, String)) -> BattleSim {
+        let mut sim = BattleSim::new(party, vec![foe], HashMap::new(), 60.0);
+        run(&mut sim, Controls::default(), |s| s.phase == Phase::Attack);
+        sim
+    }
+
+    const FIRE: Controls = Controls {
+        dir: Vec2::ZERO,
+        fire: true,
+        switch: 0,
+    };
 
     fn rain() -> HashMap<String, PatternDef> {
         let p = PatternDef {
@@ -634,11 +794,7 @@ mod tests {
             6.0,
         );
         assert_eq!(sim.phase, Phase::Intro);
-        let fire = Controls {
-            fire: true,
-            ..Default::default()
-        };
-        run(&mut sim, fire, |s| s.phase == Phase::Won);
+        run(&mut sim, FIRE, |s| s.phase == Phase::Won);
         assert!(sim.foes[0].is_down());
         assert_eq!(sim.rewards(), (5, 0));
     }
@@ -741,5 +897,82 @@ mod tests {
         run(&mut sim, Controls::default(), |s| s.phase == Phase::Defense);
         sim.update(0.001, Controls::default());
         assert_eq!(sim.bullets.len(), 3);
+    }
+
+    #[test]
+    fn only_the_soul_can_be_hit() {
+        let mut sim = attack_phase(vec![fighter("a", 10)], enemy(1000, &[]));
+        // Soul off to the side: shots straight up pass the picture by.
+        sim.foes[0].soul = vec2(ARENA.x + 10.0, ARENA.y + 10.0);
+        for _ in 0..120 {
+            sim.update(1.0 / 60.0, FIRE);
+        }
+        assert_eq!(sim.foes[0].hp, 1000);
+    }
+
+    #[test]
+    fn shots_follow_the_last_move() {
+        let mut sim = attack_phase(vec![fighter("a", 10)], enemy(1000, &[]));
+        assert!(sim.aim.y < 0.0, "up at first");
+        let right = Controls {
+            dir: vec2(1.0, 0.0),
+            ..Default::default()
+        };
+        sim.update(1.0 / 60.0, right);
+        sim.update(1.0 / 60.0, FIRE);
+        let shot = sim.shots.iter().find(|s| !s.auto).unwrap();
+        assert!(shot.vel.x > 0.0 && shot.vel.y.abs() < 0.001);
+    }
+
+    #[test]
+    fn fleeing_souls_run_and_slide_along_walls() {
+        let mut sim = attack_phase(
+            vec![fighter("a", 10)],
+            moving_enemy(SoulBehavior::Flee, 80.0),
+        );
+        let start = sim.foes[0].soul.distance(sim.soul);
+        for _ in 0..30 {
+            sim.update(1.0 / 60.0, Controls::default());
+        }
+        assert!(sim.foes[0].soul.distance(sim.soul) > start);
+        // Pushed against the top wall, it slips sideways.
+        sim.foes[0].soul = vec2(ARENA.x + ARENA.w / 2.0, ARENA.y + 8.0);
+        sim.soul = sim.foes[0].soul + vec2(-5.0, 30.0);
+        let x = sim.foes[0].soul.x;
+        for _ in 0..10 {
+            sim.update(1.0 / 60.0, Controls::default());
+        }
+        assert!(
+            sim.foes[0].soul.x > x + 5.0,
+            "{} -> {:?}, player {:?}",
+            x,
+            sim.foes[0].soul,
+            sim.soul
+        );
+    }
+
+    #[test]
+    fn chasing_souls_hurt_on_touch() {
+        let mut sim = attack_phase(
+            vec![fighter("a", 100)],
+            moving_enemy(SoulBehavior::Chase, 120.0),
+        );
+        run(&mut sim, Controls::default(), |s| s.fighters[0].hp < 100);
+        assert_eq!(sim.phase, Phase::Attack);
+    }
+
+    #[test]
+    fn wandering_souls_stay_in_the_arena() {
+        let mut sim = attack_phase(
+            vec![fighter("a", 10)],
+            moving_enemy(SoulBehavior::Wander, 200.0),
+        );
+        let r = sim.foes[0].def.soul.radius;
+        for _ in 0..600 {
+            sim.update(1.0 / 60.0, Controls::default());
+            let p = sim.foes[0].soul;
+            assert!(p.x >= ARENA.x + r && p.x <= ARENA.x + ARENA.w - r);
+            assert!(p.y >= ARENA.y + r && p.y <= ARENA.y + ARENA.h - r);
+        }
     }
 }
