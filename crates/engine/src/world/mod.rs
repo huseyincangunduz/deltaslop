@@ -126,6 +126,7 @@ impl Explore {
         config: &GameConfig,
         state: &mut GameState,
         start: StartAt,
+        locales: Vec<String>,
     ) -> Self {
         let room =
             load_room(game_dir, &state.current_room, config.tile_size).unwrap_or_else(|| {
@@ -160,6 +161,7 @@ impl Explore {
             touched: None,
             events: Vec::new(),
         };
+        explore.textures.set_locales(locales);
         explore.sync_party(state);
         explore.enter_room(room, start);
         explore.write_position(state);
@@ -173,6 +175,27 @@ impl Explore {
         state.current_room = self.room.id.clone();
         state.player_tile = leader.tile;
         state.facing = leader.facing;
+    }
+
+    /// Language changed: reload images that have per-language versions.
+    pub fn set_locales(&mut self, locales: Vec<String>) {
+        self.textures.set_locales(locales);
+        self.sprites.clear();
+        self.tileset_textures = self
+            .room
+            .tilesets
+            .iter()
+            .map(|ts| self.textures.get(&ts.image))
+            .collect();
+        let names: Vec<String> = self
+            .members
+            .iter()
+            .map(|m| m.sprite.clone())
+            .chain(self.npcs.values().map(|n| n.sprite.clone()))
+            .collect();
+        for name in names {
+            self.sprites.get(&name, &mut self.textures);
+        }
     }
 
     /// No door fade, no step in progress and no scripted walk: a safe

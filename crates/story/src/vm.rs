@@ -13,7 +13,7 @@
 //! Errors never crash the game: they are logged with `file:line:col` and the
 //! script that hit them stops.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use data::{Dir, GameState, SavePolicy, Value};
 
@@ -142,6 +142,11 @@ pub struct Vm {
     next_id: ThreadId,
     /// `game.ron` emotions, for warnings about typos.
     emotions: Vec<String>,
+    /// `#line` id → text in the active language. `None` while the source
+    /// language is active: scripts are shown as written.
+    translations: Option<HashMap<String, String>>,
+    /// Lines already warned about (untranslated), so each warns once.
+    warned: HashSet<String>,
 }
 
 impl Vm {
@@ -152,7 +157,16 @@ impl Vm {
             main_queue: VecDeque::new(),
             next_id: 1,
             emotions,
+            translations: None,
+            warned: HashSet::new(),
         }
+    }
+
+    /// Sets the active language's table (`None` = the source language).
+    /// Lines shown from now on use it; a line already on screen stays.
+    pub fn set_translations(&mut self, table: Option<HashMap<String, String>>) {
+        self.translations = table;
+        self.warned.clear();
     }
 
     /// Replaces the program (hot reload). Every running script is stopped.
@@ -244,6 +258,8 @@ impl Vm {
                 state,
                 out: &mut out,
                 emotions: &self.emotions,
+                translations: self.translations.as_ref(),
+                warned: &mut self.warned,
                 started_ambient: &mut started_ambient,
                 stopped_ambient: &mut stopped_ambient,
             };
@@ -305,6 +321,8 @@ struct Exec<'a> {
     state: &'a mut GameState,
     out: &'a mut Vec<Request>,
     emotions: &'a [String],
+    translations: Option<&'a HashMap<String, String>>,
+    warned: &'a mut HashSet<String>,
     started_ambient: &'a mut Vec<String>,
     stopped_ambient: &'a mut Vec<String>,
 }
@@ -374,6 +392,34 @@ impl Exec<'_> {
                 object: t.object.as_ref(),
             },
         )
+    }
+
+    /// The text to show for a line: its translation if the active language
+    /// has one, otherwise the source text (with a one-time warning in debug
+    /// builds). Empty translations count as missing.
+    fn localize(&mut self, stmt: &Stmt, text: &str, line_id: Option<&String>) -> String {
+        let Some(table) = self.translations else {
+            return text.to_string();
+        };
+        if let Some(t) = line_id
+            .and_then(|id| table.get(id))
+            .filter(|t| !t.is_empty())
+        {
+            return t.clone();
+        }
+        let key = line_id
+            .cloned()
+            .unwrap_or_else(|| self.program.locate(stmt.pos));
+        if cfg!(debug_assertions) && self.warned.insert(key.clone()) {
+            let why = if line_id.is_some() {
+                format!("'{key}' için çeviri yok / no translation for '{key}'")
+            } else {
+                "#line id'si yok, çevrilemez (deltaslop lang-extract) / no #line id, cannot be translated"
+                    .to_string()
+            };
+            self.warn(stmt, &why);
+        }
+        text.to_string()
     }
 
     /// Replaces `{var:path}` in text with the value of `path`.
@@ -450,9 +496,12 @@ impl Exec<'_> {
                 }
                 let shown = choices
                     .iter()
-                    .map(|c| MenuChoice {
-                        text: self.interpolate(t, stmt, &c.text),
-                        line_id: c.line_id.clone(),
+                    .map(|c| {
+                        let text = self.localize(stmt, &c.text, c.line_id.as_ref());
+                        MenuChoice {
+                            text: self.interpolate(t, stmt, &text),
+                            line_id: c.line_id.clone(),
+                        }
                     })
                     .collect();
                 self.out.push(Request {
@@ -498,7 +547,8 @@ impl Exec<'_> {
                     self.warn(stmt, &forbidden("konuşma / say"));
                     return Ok(());
                 }
-                let text = self.interpolate(t, stmt, text);
+                let text = self.localize(stmt, text, line_id.as_ref());
+                let text = self.interpolate(t, stmt, &text);
                 self.emit(
                     t,
                     Command::Say {

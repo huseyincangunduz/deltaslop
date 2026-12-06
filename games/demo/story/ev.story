@@ -9,7 +9,7 @@ label ev_giris:
     move ada up 2
     face ada left
     show ada
-    ada "Burası hep böyle {color=#88ccff}serin{/color} miydi?"
+    ada "Burası hep böyle {color=#88ccff}serin{/color} miydi?"  #line:ev_001
     face ada up
     unlock_input
     # İlk girişte otomatik kayıt (başlıktaki "Devam Et" en yeni kaydı açar).
@@ -18,37 +18,37 @@ label ev_giris:
 label kanepe:
     # DESIGN.md §6.1'deki örnek: objenin kalıcı durumu (room.*).
     if room.picked:
-        narrator "Burada başka bir şey yok."
+        narrator "Burada başka bir şey yok."  #line:ev_002
     else:
         give money 250
-        narrator "Kanepenin altında 250 altın buldun!"
+        narrator "Kanepenin altında 250 altın buldun!"  #line:ev_003
         set room.picked = true
 
 label masa:
     if has_item("elma"):
-        narrator "Masada başka elma kalmadı."
+        narrator "Masada başka elma kalmadı."  #line:ev_004
     else:
         give item elma
-        narrator "Masadan bir elma aldın."
+        narrator "Masadan bir elma aldın."  #line:ev_005
 
 label anahtar:
     give item anahtar
     set flags.anahtar_alindi = true
     show ada happy
-    ada "Eski bir anahtar! Bahçedeki çiti bu açar herhalde."
+    ada "Eski bir anahtar! Bahçedeki çiti bu açar herhalde."  #line:ev_006
 
 label yatak:
     menu:
-        "Biraz uyu":
+        "Biraz uyu":  #line:ev_007
             fade out 1.0
             call horlama
             wait 1
             teleport bahce baslangic
             fade in 1.0
-            narrator "Bahçede uyandın. Garip bir rüyaydı."
-        "Vazgeç":
+            narrator "Bahçede uyandın. Garip bir rüyaydı."  #line:ev_008
+        "Vazgeç":  #line:ev_009
             end
 
 label horlama:
-    narrator "Zzz..."
+    narrator "Zzz..."  #line:ev_010
     return

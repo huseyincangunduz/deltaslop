@@ -1,0 +1,47 @@
+// UI text and names (hand-written; lang-extract leaves this file alone).
+// The engine's built-in texts are the fallback for any missing key.
+{
+    "lang_name": "English",
+    "game_title": "Deltaslop Demo",
+
+    // Characters (name_key in data/characters/<id>.ron)
+    "char_ada": "Ada",
+    "char_bora": "Bora",
+    "char_cem": "Cem",
+    "char_deniz": "Deniz",
+    "char_cinar": "Chinar",
+
+    // Items, rooms, currencies
+    "item_elma": "Apple",
+    "item_anahtar": "Key",
+    "room_bahce": "Garden",
+    "room_ev": "House",
+    "currency_altın": "gold",
+
+    // Menus
+    "new_game": "New Game",
+    "continue": "Continue",
+    "load": "Load",
+    "quit": "Quit",
+    "language": "Language",
+    "items": "Items",
+    "save": "Save",
+    "to_title": "Back to Title",
+    "no_items": "You have no items.",
+    "money": "Money",
+    "play_time": "Time",
+    "slot": "File",
+    "autosave": "Autosave",
+    "empty": "Empty",
+    "unreadable": "Unreadable",
+    "saved": "Saved.",
+    "save_failed": "Could not save.",
+    "load_failed": "Could not load.",
+    "overwrite": "Overwrite?",
+    "title_confirm": "Unsaved progress will be lost. Are you sure?",
+    "yes": "Yes",
+    "no": "No",
+    "save_disabled": "You cannot save right now.",
+    "save_points_only": "You can only save at save points.",
+    "save_not_here": "You cannot save here.",
+}

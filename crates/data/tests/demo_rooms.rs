@@ -151,3 +151,58 @@ fn demo_save_setup() {
     assert_eq!(state.members["bora"].max_hp, 30);
     assert_eq!(state.members["deniz"].hp, 20);
 }
+
+#[test]
+fn demo_translations_are_complete() {
+    use story::ast::StmtKind;
+
+    let dir = demo_dir();
+    let config = GameConfig::load(&dir).unwrap();
+    assert_eq!(
+        data::lang::available_locales(&dir, &config),
+        ["tr-tr", "en-us"]
+    );
+    let en = data::lang::load_table(&dir, "en-us");
+    let tr = data::lang::load_table(&dir, "tr-tr");
+
+    // Every dialogue line and choice has a #line id with an English text.
+    let mut checked = 0;
+    for entry in std::fs::read_dir(dir.join("story")).unwrap() {
+        let path = entry.unwrap().path();
+        let src = std::fs::read_to_string(&path).unwrap();
+        let mut program = story::Program::default();
+        story::parse_file(&mut program, &path.display().to_string(), &src).unwrap();
+        for stmt in program.blocks.iter().flatten() {
+            let ids: Vec<Option<&String>> = match &stmt.kind {
+                StmtKind::Say { line_id, .. } => vec![line_id.as_ref()],
+                StmtKind::Menu(choices) => choices.iter().map(|c| c.line_id.as_ref()).collect(),
+                _ => continue,
+            };
+            for id in ids {
+                let id = id
+                    .unwrap_or_else(|| panic!("{}:{}: no #line id", path.display(), stmt.pos.line));
+                assert!(en.contains_key(id), "en-us: no translation for {id}");
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 50);
+
+    // Both ui.ron files name the same things.
+    // (Script line ids like `bahce_001` exist only in the target language.)
+    let mut en_keys: Vec<&String> = en
+        .keys()
+        .filter(|k| !k.starts_with("bahce_") && !k.starts_with("ev_"))
+        .collect();
+    let mut tr_keys: Vec<&String> = tr.keys().collect();
+    en_keys.sort();
+    tr_keys.sort();
+    assert_eq!(en_keys, tr_keys);
+
+    // The pond sign has a face per language.
+    for l in ["tr-tr", "en-us"] {
+        assert!(dir
+            .join(format!("assets/sprites/tabela-default.sprite.{l}.png"))
+            .exists());
+    }
+}

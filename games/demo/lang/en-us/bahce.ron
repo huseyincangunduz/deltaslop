@@ -1,0 +1,120 @@
+// bahce.story çevirileri / translations.
+// `deltaslop lang-extract` bu dosyayı yeniden yazar; yorumlar korunmaz.
+// `deltaslop lang-extract` rewrites this file; comments are not kept.
+// Boş metin = henüz çevrilmedi / empty text = not translated yet.
+{
+    // Güneşli bir sabah. Bahçede kuşlar ötüyor.
+    "bahce_001": "A sunny morning. Birds are singing in the garden.",
+    // Eve girmeden önce Deniz'e bir uğrayalım.
+    "bahce_002": "Let's stop by Deniz's before going into the house.",
+    // {b}Nihayet!{/b} Sabahtan beri sizi bekliyorum.{w=0.4} Bir şey göstereceğim.
+    "bahce_003": "{b}Finally!{/b} I've been waiting for you all morning.{w=0.4} I want to show you something.",
+    // Evin içinde eski bir {color=yellow}anahtar{/color} olmalı. Bahçedeki çiti o açıyor.
+    "bahce_004": "There should be an old {color=yellow}key{/color} in the house. It opens the garden fence.",
+    // Nasılsın?
+    "bahce_005": "How are you?",
+    // Partiyi düzenleyelim
+    "bahce_006": "Let's sort out the party",
+    // Kayıt kuralları
+    "bahce_007": "Save rules",
+    // Para ne durumda?
+    "bahce_008": "How's our money?",
+    // {var:money} altının var. Zengin oldun!
+    "bahce_009": "You have {var:money} gold. You're rich!",
+    // Sadece {var:money} altın mı? Kanepenin altına bir bak.
+    "bahce_010": "Only {var:money} gold? Look under the sofa.",
+    // Cebin boş görünüyor. Evdeki kanepenin altına baktın mı?
+    "bahce_011": "Your pockets look empty. Did you look under the sofa in the house?",
+    // Sana borcum vardı
+    "bahce_012": "I owed you something",
+    // 50 altın, tamam. Kalan: {var:money}.
+    "bahce_013": "50 gold, all right. Left: {var:money}.",
+    // Önemli değil, sonra ödersin.
+    "bahce_014": "Never mind, pay me later.",
+    // Görüşürüz
+    "bahce_015": "See you",
+    // Görüşürüz!
+    "bahce_016": "See you!",
+    // Başka bir şey olursa buradayım.
+    "bahce_017": "I'm here if you need anything else.",
+    // Kayıt kurallarını ben belirliyorum. Bugün nasıl olsun?
+    "bahce_018": "I make the save rules. How should it be today?",
+    // Her yerde kaydedilebilsin
+    "bahce_019": "Save anywhere",
+    // Tamam, menüden istediğin an kaydedebilirsin.
+    "bahce_020": "Fine, you can save from the menu whenever you like.",
+    // Yalnızca kayıt noktalarında
+    "bahce_021": "Only at save points",
+    // Kayıt için parlayan yıldızları bul.
+    "bahce_022": "Find the glowing stars to save.",
+    // Hiç kaydedilmesin
+    "bahce_023": "No saving at all",
+    // Artık hiçbir yerde kaydedemezsin. Cesursun!
+    "bahce_024": "Now you can't save anywhere. Brave of you!",
+    // Harikayım! {shake}Heyecandan titriyorum!{/shake}
+    "bahce_025": "I'm great! {shake}I'm shaking with excitement!{/shake}",
+    // Eh işte... Biraz yorgunum.
+    "bahce_026": "Oh, so-so... A bit tired.",
+    // Cem biraz dinlensin
+    "bahce_027": "Cem should rest a bit",
+    // Cem gruptan ayrıldı.
+    "bahce_028": "Cem left the group.",
+    // Cem zaten grupta değil.
+    "bahce_029": "Cem isn't in the group anyway.",
+    // Cem geri gelsin
+    "bahce_030": "Cem should come back",
+    // Cem zaten grupta.
+    "bahce_031": "Cem is already in the group.",
+    // Cem gruba katıldı.
+    "bahce_032": "Cem joined the group.",
+    // Bora öne geçsin
+    "bahce_033": "Bora takes the lead",
+    // Artık Bora önde.
+    "bahce_034": "Bora leads now.",
+    // Ada önde olsun
+    "bahce_035": "Ada takes the lead",
+    // Ada pijamasını giysin
+    "bahce_036": "Ada puts on her pajamas",
+    // Ada pijamasını giydi. Neden olmasın?
+    "bahce_037": "Ada put on her pajamas. Why not?",
+    // Ada normal kıyafetine dönsün
+    "bahce_038": "Ada changes back",
+    // Sabah yürüyüşü yapıyorum. Günde yüz tur!
+    "bahce_039": "I'm on my morning walk. A hundred laps a day!",
+    // Elma mı o? Bir tane alabilir miyim?
+    "bahce_040": "Is that an apple? Could I have one?",
+    // Al, senin olsun
+    "bahce_041": "Here, it's yours",
+    // Teşekkürler!
+    "bahce_042": "Thank you!",
+    // Kusura bakma
+    "bahce_043": "Sorry, no",
+    // Hıh.
+    "bahce_044": "Hmph.",
+    // {color=yellow}Uyarı:{/color} Gölde yüzmek yasaktır.\n- Bahçe Yönetimi
+    "bahce_045": "{color=yellow}Warning:{/color} No swimming in the pond.\n- Garden Management",
+    // Gölde bir balık zıpladı!{w=0.6} Gördün mü?
+    "bahce_046": "A fish jumped in the pond!{w=0.6} Did you see it?",
+    // Çit kilitli. Bir anahtar lazım.
+    "bahce_047": "The fence is locked. We need a key.",
+    // Sandık boş.
+    "bahce_048": "The chest is empty.",
+    // Sandıktan {var:item.count("elma")} elma çıktı!
+    "bahce_049": "You found {var:item.count(\"elma\")} apples in the chest!",
+    // Parti 10 EXP kazandı. Ada'nın EXP'si: {var:party.ada.exp}.
+    "bahce_050": "The party gained 10 EXP. Ada's EXP: {var:party.ada.exp}.",
+    // Işık yaralarını sarıyor.
+    "bahce_051": "The light tends to your wounds.",
+    // Parlayan ışığa dokundun. İçin rahatladı.
+    "bahce_052": "You touched the glowing light. You feel at ease.",
+    // Yoluna devam et.
+    "bahce_053": "Go on your way.",
+    // Bu tabela henüz gelmemiş komutları dener. Uyarılar konsolda.
+    "bahce_054": "This sign tries commands that aren't here yet. See the console for warnings.",
+    // Bu satır M6'da görünecek.
+    "bahce_055": "This line will show up in M6.",
+    // Kazandın.
+    "bahce_056": "You won.",
+    // Hepsi bu kadar.
+    "bahce_057": "That's all.",
+}

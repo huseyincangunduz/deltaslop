@@ -25,6 +25,9 @@ pub struct GameConfig {
     pub version: String,
     /// Locale the story scripts are written in, e.g. `tr-tr`.
     pub source_lang: String,
+    /// Languages the player can choose. Empty → the source language plus
+    /// every folder under `lang/`.
+    pub languages: Vec<String>,
     /// Size of one world grid tile in pixels.
     pub tile_size: u32,
     /// Room the game starts in (`rooms/<start_room>.tmj`).
@@ -97,6 +100,7 @@ impl Default for GameConfig {
             id: String::new(),
             version: "0.0.0".to_string(),
             source_lang: "tr-tr".to_string(),
+            languages: Vec::new(),
             tile_size: 32,
             start_room: "start".to_string(),
             start_spawn: "start".to_string(),

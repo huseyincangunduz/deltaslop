@@ -1,17 +1,20 @@
-//! Title screen (`Title` mode): continue, new game, load, quit.
+//! Title screen (`Title` mode): continue, new game, load, language, quit.
 
 use data::{GameConfig, SaveFile, SaveStore, SlotStatus};
 use macroquad::prelude::*;
 
 use crate::input::{Action, InputState};
-use crate::menu::{draw_message, Purpose, SlotList};
+use crate::lang::Texts;
+use crate::menu::{draw_message, language_label, next_language, Purpose, SlotList};
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
-use crate::ui::{step_selection, ui_text, Painter, DIM, PAD};
+use crate::ui::{step_selection, Painter, DIM, PAD};
 
 pub enum TitleAction {
     None,
     NewGame,
     Load(Box<SaveFile>),
+    /// Switch to this language (the main loop rebuilds the title).
+    SetLang(String),
     Quit,
 }
 
@@ -20,24 +23,15 @@ enum Entry {
     Continue,
     NewGame,
     Load,
+    Language,
     Quit,
-}
-
-impl Entry {
-    fn key(self) -> &'static str {
-        match self {
-            Entry::Continue => "continue",
-            Entry::NewGame => "new_game",
-            Entry::Load => "load",
-            Entry::Quit => "quit",
-        }
-    }
 }
 
 pub struct Title {
     painter: Painter,
+    texts: Texts,
+    languages: Vec<(String, String)>,
     title: String,
-    lang: String,
     manual_slots: u32,
     entries: Vec<Entry>,
     selected: usize,
@@ -46,24 +40,45 @@ pub struct Title {
 }
 
 impl Title {
-    pub fn new(painter: Painter, config: &GameConfig, store: &SaveStore) -> Self {
+    pub fn new(
+        painter: Painter,
+        config: &GameConfig,
+        store: &SaveStore,
+        texts: Texts,
+        languages: Vec<(String, String)>,
+        selected: Option<usize>,
+    ) -> Self {
         // Continue and Load only make sense when there is something to load.
         let has_save = store.latest(config.save_slots).is_some();
-        let entries = if has_save {
-            vec![Entry::Continue, Entry::NewGame, Entry::Load, Entry::Quit]
+        let mut entries = if has_save {
+            vec![Entry::Continue, Entry::NewGame, Entry::Load]
         } else {
-            vec![Entry::NewGame, Entry::Quit]
+            vec![Entry::NewGame]
         };
+        if languages.len() > 1 {
+            entries.push(Entry::Language);
+        }
+        entries.push(Entry::Quit);
+        // The title may be translated too (`game_title` in ui.ron).
+        let title = texts
+            .get("game_title")
+            .map_or_else(|| config.title.clone(), String::from);
         Self {
             painter,
-            title: config.title.clone(),
-            lang: config.source_lang.clone(),
+            texts,
+            languages,
+            title,
             manual_slots: config.save_slots,
+            selected: selected.unwrap_or(0).min(entries.len() - 1),
             entries,
-            selected: 0,
             slots: None,
             message: None,
         }
+    }
+
+    /// Selected entry; kept when the title is rebuilt in a new language.
+    pub fn selected(&self) -> usize {
+        self.selected
     }
 
     pub fn update(&mut self, input: &InputState, store: &SaveStore) -> TitleAction {
@@ -82,7 +97,7 @@ impl Title {
             return match list.update(input) {
                 Some((_, SlotStatus::Saved(file))) => TitleAction::Load(file.clone()),
                 Some((_, SlotStatus::Unreadable(e))) => {
-                    self.message = Some(format!("{}\n{e}", ui_text(&self.lang, "load_failed")));
+                    self.message = Some(format!("{}\n{e}", self.texts.ui("load_failed")));
                     TitleAction::None
                 }
                 _ => TitleAction::None,
@@ -101,6 +116,8 @@ impl Title {
         match self.entries[self.selected] {
             Entry::NewGame => TitleAction::NewGame,
             Entry::Quit => TitleAction::Quit,
+            Entry::Language => next_language(&self.languages, &self.texts.locale)
+                .map_or(TitleAction::None, TitleAction::SetLang),
             Entry::Load => {
                 self.slots = Some(SlotList::new(Purpose::Load, store, self.manual_slots));
                 TitleAction::None
@@ -108,7 +125,7 @@ impl Title {
             Entry::Continue => match store.latest(self.manual_slots) {
                 Some((_, file)) => TitleAction::Load(Box::new(file)),
                 None => {
-                    self.message = Some(ui_text(&self.lang, "load_failed").to_string());
+                    self.message = Some(self.texts.ui("load_failed"));
                     TitleAction::None
                 }
             },
@@ -119,7 +136,6 @@ impl Title {
         let p = &self.painter;
         let (w, h) = (VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32);
 
-        // Title, drawn twice as large by scaling the text params.
         let size = 36;
         let tw = measure_text(&self.title, p.font(), size, 1.0).width;
         draw_text_ex(
@@ -135,12 +151,21 @@ impl Title {
         );
 
         if let Some(list) = &self.slots {
-            list.draw(p, &self.lang, &config.currency);
+            list.draw(p, &self.texts, config);
         } else {
             let entries: Vec<(String, bool)> = self
                 .entries
                 .iter()
-                .map(|e| (ui_text(&self.lang, e.key()).to_string(), true))
+                .map(|e| {
+                    let label = match e {
+                        Entry::Continue => self.texts.ui("continue"),
+                        Entry::NewGame => self.texts.ui("new_game"),
+                        Entry::Load => self.texts.ui("load"),
+                        Entry::Language => language_label(&self.texts, &self.languages),
+                        Entry::Quit => self.texts.ui("quit"),
+                    };
+                    (label, true)
+                })
                 .collect();
             let lw = entries.iter().map(|(s, _)| p.width(s)).fold(0.0, f32::max) + 2.0 * PAD + 16.0;
             let lh = Painter::list_height(entries.len());

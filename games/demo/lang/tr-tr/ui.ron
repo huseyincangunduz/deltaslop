@@ -1,0 +1,47 @@
+// Arayüz metinleri ve adlar (elle yazılır; lang-extract dokunmaz).
+// Motorun yerleşik metinleri yedektir: burada olmayan anahtar onları kullanır.
+{
+    "lang_name": "Türkçe",
+    "game_title": "Deltaslop Demo",
+
+    // Karakterler (data/characters/<id>.ron içindeki name_key)
+    "char_ada": "Ada",
+    "char_bora": "Bora",
+    "char_cem": "Cem",
+    "char_deniz": "Deniz",
+    "char_cinar": "Çınar",
+
+    // Eşyalar, odalar, para birimleri
+    "item_elma": "Elma",
+    "item_anahtar": "Anahtar",
+    "room_bahce": "Bahçe",
+    "room_ev": "Ev",
+    "currency_altın": "altın",
+
+    // Menüler
+    "new_game": "Yeni Oyun",
+    "continue": "Devam Et",
+    "load": "Yükle",
+    "quit": "Çıkış",
+    "language": "Dil",
+    "items": "Eşyalar",
+    "save": "Kaydet",
+    "to_title": "Başlığa Dön",
+    "no_items": "Hiç eşyan yok.",
+    "money": "Para",
+    "play_time": "Süre",
+    "slot": "Dosya",
+    "autosave": "Otomatik",
+    "empty": "Boş",
+    "unreadable": "Okunamıyor",
+    "saved": "Kaydedildi.",
+    "save_failed": "Kaydedilemedi.",
+    "load_failed": "Yüklenemedi.",
+    "overwrite": "Üzerine yazılsın mı?",
+    "title_confirm": "Kaydedilmemiş ilerleme kaybolacak. Emin misin?",
+    "yes": "Evet",
+    "no": "Hayır",
+    "save_disabled": "Şu an kayıt yapılamaz.",
+    "save_points_only": "Yalnızca kayıt noktalarında kaydedebilirsin.",
+    "save_not_here": "Burada kayıt yapılamaz.",
+}

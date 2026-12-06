@@ -10,17 +10,18 @@
 
 use std::path::{Path, PathBuf};
 
-use data::{CharacterDef, GameConfig, GameState, SaveFile, SavePolicy, SaveStore, Slot};
+use data::{CharacterDef, GameState, SaveFile, SavePolicy, Slot};
 use macroquad::prelude::*;
 use story::ast::ShowKind;
 use story::{Command, Reply, ThreadId, Vm};
 
 use crate::dialogue::DialogueBox;
 use crate::input::{Action, InputState};
+use crate::lang::Texts;
 use crate::menu::{MenuAction, MenuCtx, MenuStack};
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
-use crate::ui::{display_name, Painter};
 use crate::world::{Explore, StartAt, WorldEvent};
+use crate::Shared;
 
 /// Asks the main loop to leave this game.
 pub enum GameExit {
@@ -45,10 +46,8 @@ struct FadeAnim {
 }
 
 pub struct Game {
-    game_dir: PathBuf,
-    config: GameConfig,
-    store: SaveStore,
-    painter: Painter,
+    shared: Shared,
+    texts: Texts,
     state: GameState,
     /// Open menu (pause menu or save point); the world waits meanwhile.
     menu: Option<MenuStack>,
@@ -62,57 +61,42 @@ pub struct Game {
 
 impl Game {
     /// A new game: starting party and room from `game.ron`.
-    pub fn new_game(
-        game_dir: &Path,
-        config: GameConfig,
-        store: SaveStore,
-        painter: Painter,
-    ) -> Self {
-        let state = GameState::new_game(&config, &CharacterDef::load_all(game_dir));
-        let start = StartAt::Spawn(config.start_spawn.clone());
-        Self::new(game_dir, config, store, painter, state, start)
+    pub fn new_game(shared: Shared, texts: Texts) -> Self {
+        let state = GameState::new_game(&shared.config, &CharacterDef::load_all(&shared.game_dir));
+        let start = StartAt::Spawn(shared.config.start_spawn.clone());
+        Self::new(shared, texts, state, start)
     }
 
     /// Continues from a save. The room's `on_load` and ambient scripts run
     /// as on any room entry; scripts that were running at save time do not
     /// resume.
-    pub fn from_save(
-        game_dir: &Path,
-        config: GameConfig,
-        store: SaveStore,
-        painter: Painter,
-        file: SaveFile,
-    ) -> Self {
-        if file.game_version != config.version {
+    pub fn from_save(shared: Shared, texts: Texts, file: SaveFile) -> Self {
+        let version = &shared.config.version;
+        if file.game_version != *version {
             log::info!(
-                "kayıt oyunun {} sürümüyle yapılmış, şu an {} / save made with game version {}, now {}",
+                "kayıt oyunun {} sürümüyle yapılmış, şu an {version} / save made with game version {}, now {version}",
                 file.game_version,
-                config.version,
                 file.game_version,
-                config.version
             );
         }
         let state = file.state;
         let start = StartAt::Tile(state.player_tile, state.facing);
-        Self::new(game_dir, config, store, painter, state, start)
+        Self::new(shared, texts, state, start)
     }
 
-    fn new(
-        game_dir: &Path,
-        config: GameConfig,
-        store: SaveStore,
-        painter: Painter,
-        mut state: GameState,
-        start: StartAt,
-    ) -> Self {
-        let vm = Vm::new(load_scripts(game_dir), config.emotions.clone());
-        let explore = Explore::new(game_dir, &config, &mut state, start);
-        let dialogue = DialogueBox::new(game_dir, painter.clone(), config.text_speed);
+    fn new(shared: Shared, texts: Texts, mut state: GameState, start: StartAt) -> Self {
+        // The language is a player setting, not part of the save.
+        state.lang = texts.locale.clone();
+        let game_dir = &shared.game_dir;
+        let config = &shared.config;
+        let mut vm = Vm::new(load_scripts(game_dir), config.emotions.clone());
+        vm.set_translations(texts.script_table());
+        let explore = Explore::new(game_dir, config, &mut state, start, texts.asset_locales());
+        let mut dialogue = DialogueBox::new(game_dir, shared.painter.clone(), config.text_speed);
+        dialogue.set_locales(texts.asset_locales());
         let mut game = Self {
-            game_dir: game_dir.to_path_buf(),
-            config,
-            store,
-            painter,
+            shared,
+            texts,
             state,
             menu: None,
             vm,
@@ -130,10 +114,25 @@ impl Game {
         game
     }
 
+    /// The active language.
+    pub fn lang(&self) -> &str {
+        &self.texts.locale
+    }
+
+    /// Switches the language now: texts, script lines and localized images.
+    /// A line already on screen stays in the old language.
+    fn set_lang(&mut self, locale: &str) {
+        self.texts = self.shared.switch_lang(locale);
+        self.state.lang = locale.to_string();
+        self.vm.set_translations(self.texts.script_table());
+        self.explore.set_locales(self.texts.asset_locales());
+        self.dialogue.set_locales(self.texts.asset_locales());
+    }
+
     /// F5: reload scripts, room and images. Running scripts are stopped.
     fn reload(&mut self) {
         log::info!("yeniden yükleniyor / reloading");
-        self.vm.set_program(load_scripts(&self.game_dir));
+        self.vm.set_program(load_scripts(&self.shared.game_dir));
         self.explore.reload(&mut self.state);
         self.dialogue.close();
         self.fade = ScreenFade::default();
@@ -166,7 +165,7 @@ impl Game {
             && !self.input_locked
             && !self.dialogue.is_active()
             && self.fade.anim.is_none();
-        if control && input.pressed(Action::CycleLeader) && self.config.allow_leader_switch {
+        if control && input.pressed(Action::CycleLeader) && self.shared.config.allow_leader_switch {
             self.state.party.rotate_left(1);
         }
         let events = self.explore.update(input, dt, control, &mut self.state);
@@ -183,7 +182,7 @@ impl Game {
 
         // Opened last, so the key press that opens it is not seen by it.
         if control && self.menu.is_none() && input.pressed(Action::Menu) && self.explore.is_idle() {
-            self.menu = Some(MenuStack::main(self.painter.clone()));
+            self.menu = Some(MenuStack::main(self.shared.painter.clone()));
         }
         None
     }
@@ -206,11 +205,17 @@ impl Game {
     fn open_save_point(&mut self, thread: Option<ThreadId>) {
         let ctx = MenuCtx {
             state: &self.state,
-            config: &self.config,
-            store: &self.store,
+            config: &self.shared.config,
+            store: &self.shared.store,
+            texts: &self.texts,
+            languages: &self.shared.languages,
             can_save: self.can_save(true),
         };
-        self.menu = Some(MenuStack::save_point(self.painter.clone(), thread, &ctx));
+        self.menu = Some(MenuStack::save_point(
+            self.shared.painter.clone(),
+            thread,
+            &ctx,
+        ));
     }
 
     fn update_menu(&mut self, input: &InputState) -> Option<GameExit> {
@@ -219,8 +224,10 @@ impl Game {
         let at_save_point = menu.is_save_point();
         let ctx = MenuCtx {
             state: &self.state,
-            config: &self.config,
-            store: &self.store,
+            config: &self.shared.config,
+            store: &self.shared.store,
+            texts: &self.texts,
+            languages: &self.shared.languages,
             can_save: self.can_save(at_save_point),
         };
         match menu.update(input, &ctx) {
@@ -229,14 +236,17 @@ impl Game {
                 let result = self.write_save(slot).map_err(|e| e.to_string());
                 let ctx = MenuCtx {
                     state: &self.state,
-                    config: &self.config,
-                    store: &self.store,
+                    config: &self.shared.config,
+                    store: &self.shared.store,
+                    texts: &self.texts,
+                    languages: &self.shared.languages,
                     can_save: self.can_save(at_save_point),
                 };
                 menu.saved(result, &ctx);
             }
             MenuAction::Load(file) => return Some(GameExit::Load(file)),
             MenuAction::ToTitle => return Some(GameExit::ToTitle),
+            MenuAction::SetLang(locale) => self.set_lang(&locale),
             MenuAction::Closed => {
                 if let Some(thread) = menu.thread {
                     self.vm.reply(thread, Reply::Done);
@@ -250,10 +260,13 @@ impl Game {
 
     fn write_save(&mut self, slot: Slot) -> Result<(), data::SaveError> {
         self.explore.write_position(&mut self.state);
-        let file = SaveFile::new(&self.config.version, self.state.clone());
-        let result = self.store.write(slot, &file);
+        let file = SaveFile::new(&self.shared.config.version, self.state.clone());
+        let result = self.shared.store.write(slot, &file);
         match &result {
-            Ok(()) => log::info!("kaydedildi / saved: {}", self.store.path(slot).display()),
+            Ok(()) => log::info!(
+                "kaydedildi / saved: {}",
+                self.shared.store.path(slot).display()
+            ),
             Err(e) => log::error!("{e}"),
         }
         result
@@ -283,7 +296,7 @@ impl Game {
             Command::Say { speaker, text, .. } => {
                 let name = match speaker.as_str() {
                     "narrator" | "sign" => None,
-                    id => Some(display_name(id)),
+                    id => Some(self.texts.character(id)),
                 };
                 self.dialogue.say(thread, &speaker, name, &text);
             }
@@ -374,8 +387,10 @@ impl Game {
         if let Some(menu) = &self.menu {
             let ctx = MenuCtx {
                 state: &self.state,
-                config: &self.config,
-                store: &self.store,
+                config: &self.shared.config,
+                store: &self.shared.store,
+                texts: &self.texts,
+                languages: &self.shared.languages,
                 can_save: self.can_save(menu.is_save_point()),
             };
             menu.draw(&ctx);
@@ -390,7 +405,8 @@ impl Game {
             self.state.wallet, self.state.inventory
         ));
         lines.push(format!(
-            "save {:?}{}  time {:.0}s",
+            "lang {}  save {:?}{}  time {:.0}s",
+            self.texts.locale,
             self.state.save_policy,
             if self.explore.room_save_allowed() {
                 ""

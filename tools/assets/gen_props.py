@@ -4,7 +4,7 @@
 Usage: python3 tools/assets/gen_props.py games/demo   (needs Pillow)
 """
 import os, sys
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 game = sys.argv[1]
 OUT = (25, 20, 25)
@@ -49,6 +49,24 @@ def kayit(d):
     d.ellipse([13, 13, 18, 18], fill=(255, 255, 230))
 
 prop("tabela", tabela)
+
+# Localized sign faces (DESIGN.md §5.1): tabela-default.sprite.<locale>.png.
+# The plain file above stays as the language-neutral fallback.
+def tabela_text(word):
+    def draw(d):
+        d.rectangle([14, 16, 17, 31], fill=(110, 75, 40), outline=OUT)
+        d.rectangle([3, 4, 28, 18], fill=(200, 160, 100), outline=OUT)
+        # The demo's own font has Turkish letters; no anti-aliasing for crisp pixels.
+        font = ImageFont.truetype(f"{game}/assets/fonts/NotoSansMono-Regular.ttf", 10)
+        d.fontmode = "1"
+        w = d.textlength(word, font=font)
+        d.text(((32 - w) / 2, 4), word, fill=(60, 35, 15), font=font)
+    return draw
+
+for locale, word in (("tr-tr", "GÖL"), ("en-us", "LAKE")):
+    img = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    tabela_text(word)(ImageDraw.Draw(img))
+    img.save(f"{sprites}/tabela-default.sprite.{locale}.png")
 prop("kayit", kayit)
 prop("anahtar", anahtar)
 prop("cit", cit)

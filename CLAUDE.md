@@ -22,6 +22,7 @@ Savaş sistemi ayrıca `docs/COMBAT.md`'de ve **taslak** halindedir: M7'ye kadar
 ## Komutlar
 - Çalıştır: `cargo run -p runner -- games/demo`
 - Test: `cargo test --workspace`
+- Çeviri id'leri/tabloları: `cargo run -p tools -- lang-extract games/demo`
 - (M8 sonrası) Paketle/kontrol: `cargo run -p tools -- pack games/demo`, `... -- check games/demo`
 
 ## Öğrenme notu

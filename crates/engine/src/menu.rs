@@ -5,16 +5,14 @@
 //! the disk or the game state itself; it returns a [`MenuAction`] and the
 //! game carries it out, then reports back with [`MenuStack::saved`].
 
-use data::{Currency, GameConfig, GameState, SaveFile, SaveStore, Slot, SlotStatus};
+use data::{GameConfig, GameState, SaveFile, SaveStore, Slot, SlotStatus};
 use macroquad::prelude::*;
 use story::ThreadId;
 
 use crate::input::{Action, InputState};
+use crate::lang::Texts;
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
-use crate::ui::{
-    display_name, draw_panel, format_money, format_time, step_selection, ui_text, Painter, DIM,
-    LINE_H, PAD,
-};
+use crate::ui::{draw_panel, format_time, step_selection, Painter, DIM, LINE_H, PAD};
 
 const MARGIN: f32 = 16.0;
 const MAIN_W: f32 = 190.0;
@@ -28,6 +26,8 @@ pub enum MenuAction {
     /// The last screen was closed.
     Closed,
     ToTitle,
+    /// Switch to this language.
+    SetLang(String),
 }
 
 /// What the menu can see this frame.
@@ -35,7 +35,10 @@ pub struct MenuCtx<'a> {
     pub state: &'a GameState,
     pub config: &'a GameConfig,
     pub store: &'a SaveStore,
-    /// `Err` holds the `ui_text` key explaining why saving is not possible.
+    pub texts: &'a Texts,
+    /// Choosable languages: (locale, its own name).
+    pub languages: &'a [(String, String)],
+    /// `Err` holds the UI text key explaining why saving is not possible.
     pub can_save: Result<(), &'static str>,
 }
 
@@ -90,22 +93,19 @@ impl SlotList {
         None
     }
 
-    pub fn draw(&self, painter: &Painter, lang: &str, currency: &[Currency]) {
+    pub fn draw(&self, painter: &Painter, lang: &Texts, config: &GameConfig) {
         let entries: Vec<(String, bool)> = self
             .slots
             .iter()
             .map(|(slot, status)| {
                 let name = match slot {
-                    Slot::Auto => ui_text(lang, "autosave").to_string(),
-                    Slot::Manual(n) => format!("{} {n}", ui_text(lang, "slot")),
+                    Slot::Auto => lang.ui("autosave"),
+                    Slot::Manual(n) => format!("{} {n}", lang.ui("slot")),
                 };
                 let (detail, enabled) = match status {
-                    SlotStatus::Empty => (
-                        ui_text(lang, "empty").to_string(),
-                        self.purpose == Purpose::Save,
-                    ),
-                    SlotStatus::Unreadable(_) => (ui_text(lang, "unreadable").to_string(), false),
-                    SlotStatus::Saved(file) => (slot_summary(&file.state, currency), true),
+                    SlotStatus::Empty => (lang.ui("empty"), self.purpose == Purpose::Save),
+                    SlotStatus::Unreadable(_) => (lang.ui("unreadable"), false),
+                    SlotStatus::Saved(file) => (slot_summary(&file.state, lang, config), true),
                 };
                 (format!("{name:<10} {detail}"), enabled)
             })
@@ -117,28 +117,25 @@ impl SlotList {
             VIRTUAL_WIDTH as f32 - 2.0 * MARGIN,
             h,
         );
-        let title = ui_text(
-            lang,
-            match self.purpose {
-                Purpose::Save => "save",
-                Purpose::Load => "load",
-            },
-        );
-        let tag = Rect::new(r.x, r.y - 30.0, painter.width(title) + 2.0 * PAD, 28.0);
+        let title = lang.ui(match self.purpose {
+            Purpose::Save => "save",
+            Purpose::Load => "load",
+        });
+        let tag = Rect::new(r.x, r.y - 30.0, painter.width(&title) + 2.0 * PAD, 28.0);
         draw_panel(tag);
-        painter.text(title, tag.x + PAD, tag.y + 20.0, YELLOW);
+        painter.text(&title, tag.x + PAD, tag.y + 20.0, YELLOW);
         painter.list(r, &entries, Some(self.selected));
     }
 }
 
 /// `Ada · Bahce · 0:12:34 · 250 altın`
-fn slot_summary(state: &GameState, currency: &[Currency]) -> String {
+fn slot_summary(state: &GameState, texts: &Texts, config: &GameConfig) -> String {
     format!(
         "{} · {} · {} · {}",
-        display_name(state.leader().unwrap_or("?")),
-        display_name(&state.current_room),
+        texts.character(state.leader().unwrap_or("?")),
+        texts.room(&state.current_room),
         format_time(state.play_time),
-        format_money(state.wallet, currency)
+        texts.money(state.wallet, config)
     )
 }
 
@@ -164,7 +161,7 @@ enum Screen {
     Message(String),
 }
 
-const MAIN_ENTRIES: [&str; 4] = ["items", "save", "load", "to_title"];
+const MAIN_ENTRIES: [&str; 5] = ["items", "save", "load", "language", "to_title"];
 
 pub struct MenuStack {
     screens: Vec<Screen>,
@@ -189,14 +186,14 @@ impl MenuStack {
     /// A save point: straight to the save slots, or a message if saving is
     /// disabled right now.
     pub fn save_point(painter: Painter, thread: Option<ThreadId>, ctx: &MenuCtx) -> Self {
-        let lang = ctx.state.lang.as_str();
+        let lang = ctx.texts;
         let screen = match ctx.can_save {
             Ok(()) => Screen::Slots(SlotList::new(
                 Purpose::Save,
                 ctx.store,
                 ctx.config.save_slots,
             )),
-            Err(key) => Screen::Message(ui_text(lang, key).to_string()),
+            Err(key) => Screen::Message(lang.ui(key)),
         };
         Self {
             screens: vec![screen],
@@ -213,15 +210,15 @@ impl MenuStack {
 
     /// The game wrote (or failed to write) a save that this menu asked for.
     pub fn saved(&mut self, result: Result<(), String>, ctx: &MenuCtx) {
-        let lang = ctx.state.lang.as_str();
+        let lang = ctx.texts;
         for s in &mut self.screens {
             if let Screen::Slots(list) = s {
                 list.refresh(ctx.store);
             }
         }
         let text = match result {
-            Ok(()) => ui_text(lang, "saved").to_string(),
-            Err(e) => format!("{}\n{e}", ui_text(lang, "save_failed")),
+            Ok(()) => lang.ui("saved"),
+            Err(e) => format!("{}\n{e}", lang.ui("save_failed")),
         };
         self.screens.push(Screen::Message(text));
     }
@@ -232,7 +229,7 @@ impl MenuStack {
     }
 
     pub fn update(&mut self, input: &InputState, ctx: &MenuCtx) -> MenuAction {
-        let lang = ctx.state.lang.as_str();
+        let lang = ctx.texts;
         let back = input.pressed(Action::Cancel) || input.pressed(Action::Menu);
         let (up, down) = (input.pressed(Action::Up), input.pressed(Action::Down));
         let confirm = input.pressed(Action::Confirm);
@@ -255,13 +252,19 @@ impl MenuStack {
                                 ctx.store,
                                 ctx.config.save_slots,
                             )),
-                            Err(key) => Screen::Message(ui_text(lang, key).to_string()),
+                            Err(key) => Screen::Message(lang.ui(key)),
                         },
                         "load" => Screen::Slots(SlotList::new(
                             Purpose::Load,
                             ctx.store,
                             ctx.config.save_slots,
                         )),
+                        "language" => {
+                            return match next_language(ctx.languages, &lang.locale) {
+                                Some(next) => MenuAction::SetLang(next),
+                                None => MenuAction::None,
+                            };
+                        }
                         _ => Screen::Confirm {
                             text: "title_confirm",
                             selected: 1,
@@ -291,10 +294,7 @@ impl MenuStack {
                         action = MenuAction::Load(file.clone());
                     }
                     (Purpose::Load, Some((_, SlotStatus::Unreadable(e)))) => {
-                        push = Some(Screen::Message(format!(
-                            "{}\n{e}",
-                            ui_text(lang, "load_failed")
-                        )));
+                        push = Some(Screen::Message(format!("{}\n{e}", lang.ui("load_failed"))));
                     }
                     (Purpose::Load, Some((_, SlotStatus::Empty))) => {}
                 }
@@ -337,18 +337,16 @@ impl MenuStack {
     }
 
     pub fn draw(&self, ctx: &MenuCtx) {
-        let lang = ctx.state.lang.as_str();
+        let lang = ctx.texts;
         let p = &self.painter;
         for screen in &self.screens {
             match screen {
                 Screen::Main { selected } => {
                     let entries: Vec<(String, bool)> = MAIN_ENTRIES
                         .iter()
-                        .map(|k| {
-                            (
-                                ui_text(lang, k).to_string(),
-                                *k != "save" || ctx.can_save.is_ok(),
-                            )
+                        .map(|k| match *k {
+                            "language" => (language_label(lang, ctx.languages), true),
+                            _ => (lang.ui(k), *k != "save" || ctx.can_save.is_ok()),
                         })
                         .collect();
                     let r = Rect::new(MARGIN, MARGIN, MAIN_W, Painter::list_height(entries.len()));
@@ -357,12 +355,12 @@ impl MenuStack {
                 }
                 Screen::Items { selected } => {
                     let entries: Vec<(String, bool)> = if ctx.state.inventory.is_empty() {
-                        vec![(ui_text(lang, "no_items").to_string(), false)]
+                        vec![(lang.ui("no_items"), false)]
                     } else {
                         ctx.state
                             .inventory
                             .iter()
-                            .map(|(id, n)| (format!("{:<16} x{n}", display_name(id)), true))
+                            .map(|(id, n)| (format!("{:<16} x{n}", lang.item(id)), true))
                             .collect()
                     };
                     let x = MARGIN * 2.0 + MAIN_W;
@@ -375,10 +373,10 @@ impl MenuStack {
                     let sel = (!ctx.state.inventory.is_empty()).then_some(*selected);
                     p.list(r, &entries, sel);
                 }
-                Screen::Slots(list) => list.draw(p, lang, &ctx.config.currency),
+                Screen::Slots(list) => list.draw(p, lang, ctx.config),
                 Screen::Confirm { text, selected, .. } => {
-                    let question = ui_text(lang, text);
-                    let w = p.width(question).max(160.0) + 2.0 * PAD;
+                    let question = lang.ui(text);
+                    let w = p.width(&question).max(160.0) + 2.0 * PAD;
                     let h = LINE_H + Painter::list_height(2);
                     let r = Rect::new(
                         (VIRTUAL_WIDTH as f32 - w) / 2.0,
@@ -387,9 +385,8 @@ impl MenuStack {
                         h,
                     );
                     draw_panel(r);
-                    p.text(question, r.x + PAD, r.y + PAD + 16.0, WHITE);
-                    let options =
-                        [ui_text(lang, "yes"), ui_text(lang, "no")].map(|s| (s.to_string(), true));
+                    p.text(&question, r.x + PAD, r.y + PAD + 16.0, WHITE);
+                    let options = [lang.ui("yes"), lang.ui("no")].map(|s| (s.to_string(), true));
                     let list = Rect::new(r.x, r.y + LINE_H, r.w, Painter::list_height(2));
                     p.list(list, &options, Some(*selected));
                 }
@@ -400,21 +397,21 @@ impl MenuStack {
 
     /// Money, play time and party HP, next to the main list.
     fn draw_status(&self, ctx: &MenuCtx) {
-        let lang = ctx.state.lang.as_str();
+        let lang = ctx.texts;
         let p = &self.painter;
         let mut lines = vec![
             (
                 format!(
                     "{}: {}",
-                    ui_text(lang, "money"),
-                    format_money(ctx.state.wallet, &ctx.config.currency)
+                    lang.ui("money"),
+                    lang.money(ctx.state.wallet, ctx.config)
                 ),
                 WHITE,
             ),
             (
                 format!(
                     "{}: {}",
-                    ui_text(lang, "play_time"),
+                    lang.ui("play_time"),
                     format_time(ctx.state.play_time)
                 ),
                 WHITE,
@@ -426,7 +423,7 @@ impl MenuStack {
             lines.push((
                 format!(
                     "{:<8} HP {}/{}  MP {}/{}  Lv {}",
-                    display_name(id),
+                    lang.character(id),
                     m.hp,
                     m.max_hp,
                     m.mp,
@@ -475,4 +472,25 @@ pub fn draw_message(p: &Painter, text: &str) {
     for (i, line) in lines.iter().enumerate() {
         p.text(line, r.x + PAD, r.y + PAD + 16.0 + i as f32 * LINE_H, WHITE);
     }
+}
+
+/// The locale after `current` in the list, wrapping around.
+pub fn next_language(languages: &[(String, String)], current: &str) -> Option<String> {
+    if languages.len() < 2 {
+        return None;
+    }
+    let i = languages
+        .iter()
+        .position(|(l, _)| l == current)
+        .unwrap_or(0);
+    Some(languages[(i + 1) % languages.len()].0.clone())
+}
+
+/// `Dil: Türkçe`
+pub fn language_label(texts: &Texts, languages: &[(String, String)]) -> String {
+    let name = languages
+        .iter()
+        .find(|(l, _)| *l == texts.locale)
+        .map_or(texts.locale.as_str(), |(_, n)| n.as_str());
+    format!("{}: {name}", texts.ui("language"))
 }

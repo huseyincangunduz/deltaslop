@@ -92,8 +92,11 @@ fn lex_line(file: &str, line_no: usize, text: &str) -> Result<Option<Line>, Scri
         }
         if c == '#' {
             let comment: String = chars[i + 1..].iter().collect();
-            if let Some(id) = comment.trim().strip_prefix("line:") {
-                let id = id.trim();
+            if let Some(rest) = comment.trim().strip_prefix("line:") {
+                // The id is the first word; anything after it is an ordinary
+                // comment (`#line:bh_001  # note`), which `lang-extract`
+                // relies on when it tags a line that already has a comment.
+                let id = rest.split_whitespace().next().unwrap_or("");
                 if id.is_empty() || !id.chars().all(is_ident_char) {
                     return Err(err(
                         col,
@@ -250,6 +253,13 @@ mod tests {
             .iter()
             .map(|t| t.tok.clone())
             .collect()
+    }
+
+    #[test]
+    fn line_id_followed_by_a_comment() {
+        let lines = lex("t.story", "kel \"x\"  #line:bh_002  # not\n").unwrap();
+        assert_eq!(lines[0].line_id.as_deref(), Some("bh_002"));
+        assert!(lex("t.story", "kel \"x\"  #line:\n").is_err());
     }
 
     #[test]

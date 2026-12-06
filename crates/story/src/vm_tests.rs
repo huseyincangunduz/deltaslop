@@ -416,3 +416,31 @@ fn heal_and_give_exp() {
     assert_eq!(says(&cmds), ["10 3 true", "false"]);
     assert_eq!(s.members["ada"].hp, s.members["ada"].max_hp);
 }
+
+#[test]
+fn lines_are_translated_by_line_id() {
+    let src = "label a:\n    ada \"Merhaba {var:money}\"  #line:t_1\n    ada \"Etiketsiz\"\n    ada \"Boş\"  #line:t_3\n    menu:\n        \"Evet\":  #line:t_2\n            end\n";
+    let mut v = vm(src);
+    let mut s = state();
+    s.wallet = 5;
+    let table: HashMap<String, String> =
+        [("t_1", "Hello {var:money}"), ("t_2", "Yes"), ("t_3", "")]
+            .into_iter()
+            .map(|(k, t)| (k.to_string(), t.to_string()))
+            .collect();
+    v.set_translations(Some(table));
+    v.queue_main("a", None);
+    let cmds = drive(&mut v, &mut s, &[0]);
+    // Untagged and empty translations fall back to the source text.
+    assert_eq!(says(&cmds), ["Hello 5", "Etiketsiz", "Boş"]);
+    let menu = cmds.iter().find_map(|c| match c {
+        Command::Menu(m) => Some(m[0].text.clone()),
+        _ => None,
+    });
+    assert_eq!(menu.as_deref(), Some("Yes"));
+
+    // Back to the source language.
+    v.set_translations(None);
+    v.queue_main("a", None);
+    assert_eq!(says(&drive(&mut v, &mut s, &[0]))[0], "Merhaba 5");
+}

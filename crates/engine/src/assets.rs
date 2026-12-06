@@ -11,16 +11,48 @@ use macroquad::prelude::*;
 pub struct TextureCache {
     // `None` remembers a failed load so we warn only once per file.
     textures: HashMap<PathBuf, Option<Texture2D>>,
+    /// Preferred languages for localized images (DESIGN.md §5.1).
+    locales: Vec<String>,
 }
 
 impl TextureCache {
     /// Loads a texture synchronously (pixel-art filtering), or returns the
-    /// cached result.
+    /// cached result. `path` is the language-neutral name; a version for
+    /// the active language is used if one exists (`sign.en-us.png`).
     pub fn get(&mut self, path: &Path) -> Option<Texture2D> {
-        self.textures
-            .entry(path.to_path_buf())
-            .or_insert_with(|| load(path))
-            .clone()
+        if let Some(t) = self.textures.get(path) {
+            return t.clone();
+        }
+        let tex = match self.resolve(path) {
+            Some(found) => load(&found),
+            None => {
+                log::warn!("{}: görsel bulunamadı / image not found", path.display());
+                None
+            }
+        };
+        self.textures.insert(path.to_path_buf(), tex.clone());
+        tex
+    }
+
+    /// Whether any version of the image exists.
+    pub fn exists(&self, path: &Path) -> bool {
+        self.resolve(path).is_some()
+    }
+
+    fn resolve(&self, path: &Path) -> Option<PathBuf> {
+        let locales: Vec<&str> = self.locales.iter().map(String::as_str).collect();
+        data::lang::localized_candidates(path, &locales)
+            .into_iter()
+            .find(|p| p.exists())
+    }
+
+    /// Changes the preferred languages; cached images are dropped so they
+    /// load again in the new language.
+    pub fn set_locales(&mut self, locales: Vec<String>) {
+        if self.locales != locales {
+            self.locales = locales;
+            self.textures.clear();
+        }
     }
 
     /// Forget everything; used by hot reload.

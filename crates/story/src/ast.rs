@@ -71,6 +71,8 @@ pub enum MoveTarget {
 pub struct Choice {
     pub text: String,
     pub line_id: Option<String>,
+    /// Where the choice text is (for `lang-extract`).
+    pub pos: Pos,
     pub block: BlockId,
 }
 

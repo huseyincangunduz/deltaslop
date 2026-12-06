@@ -1,0 +1,26 @@
+// ev.story çevirileri / translations.
+// `deltaslop lang-extract` bu dosyayı yeniden yazar; yorumlar korunmaz.
+// `deltaslop lang-extract` rewrites this file; comments are not kept.
+// Boş metin = henüz çevrilmedi / empty text = not translated yet.
+{
+    // Burası hep böyle {color=#88ccff}serin{/color} miydi?
+    "ev_001": "Was it always this {color=#88ccff}cool{/color} in here?",
+    // Burada başka bir şey yok.
+    "ev_002": "There's nothing else here.",
+    // Kanepenin altında 250 altın buldun!
+    "ev_003": "You found 250 gold under the sofa!",
+    // Masada başka elma kalmadı.
+    "ev_004": "There are no more apples on the table.",
+    // Masadan bir elma aldın.
+    "ev_005": "You took an apple from the table.",
+    // Eski bir anahtar! Bahçedeki çiti bu açar herhalde.
+    "ev_006": "An old key! This must open the garden fence.",
+    // Biraz uyu
+    "ev_007": "Sleep a little",
+    // Bahçede uyandın. Garip bir rüyaydı.
+    "ev_008": "You woke up in the garden. What a strange dream.",
+    // Vazgeç
+    "ev_009": "Never mind",
+    // Zzz...
+    "ev_010": "Zzz...",
+}

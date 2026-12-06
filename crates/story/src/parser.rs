@@ -566,6 +566,11 @@ impl Parser<'_> {
             choices.push(Choice {
                 text,
                 line_id: l.line_id.clone(),
+                pos: Pos {
+                    file: self.file,
+                    line: l.line,
+                    col: l.indent * 4 + 1,
+                },
                 block,
             });
         }

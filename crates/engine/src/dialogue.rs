@@ -76,6 +76,11 @@ impl DialogueBox {
         self.menu.is_some() || (self.said.is_some() && !self.stale)
     }
 
+    /// Language changed: portraits may have per-language versions.
+    pub fn set_locales(&mut self, locales: Vec<String>) {
+        self.textures.set_locales(locales);
+    }
+
     pub fn show_portrait(&mut self, who: &str, emotion: &str) {
         self.portraits.insert(who.to_string(), emotion.to_string());
     }
@@ -213,7 +218,7 @@ impl DialogueBox {
     fn portrait(&mut self, who: &str, emotion: &str) -> Option<Texture2D> {
         let dir = self.portraits_dir.join(who);
         let wanted = dir.join(format!("{emotion}.png"));
-        if wanted.exists() {
+        if self.textures.exists(&wanted) {
             return self.textures.get(&wanted);
         }
         // Fall back to neutral (DESIGN.md §5.3); warns once if that is missing too.

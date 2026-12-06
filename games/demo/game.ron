@@ -6,6 +6,9 @@
     version: "0.4.0",
     id: "deltaslop-demo",
     source_lang: "tr-tr",
+    // Languages offered in the menus (translations in lang/<locale>/).
+    // Leave out to offer every folder under lang/.
+    languages: ["tr-tr", "en-us"],
     tile_size: 32,
 
     start_room: "bahce",

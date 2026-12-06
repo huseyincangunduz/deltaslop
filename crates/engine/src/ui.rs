@@ -3,7 +3,6 @@
 
 use std::path::Path;
 
-use data::{split_money, Currency};
 use macroquad::prelude::*;
 
 pub const FONT_SIZE: u16 = 18;
@@ -99,19 +98,6 @@ pub fn step_selection(selected: &mut usize, len: usize, up: bool, down: bool) {
     }
 }
 
-/// `1234` → `12 altın 3 gümüş 4 bakır`, or the plain number without units.
-pub fn format_money(wallet: u64, currency: &[Currency]) -> String {
-    let parts = split_money(wallet, currency);
-    if parts.is_empty() {
-        return wallet.to_string();
-    }
-    parts
-        .iter()
-        .map(|(id, n)| format!("{n} {id}"))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// Seconds → `h:mm:ss`.
 pub fn format_time(secs: f64) -> String {
     let s = secs.max(0.0) as u64;
@@ -132,14 +118,16 @@ pub fn display_name(id: &str) -> String {
     }
 }
 
-/// Engine UI text. M5 moves these to `lang/<locale>/ui.ron`; until then
-/// Turkish locales get Turkish and everything else English.
-pub fn ui_text(lang: &str, key: &str) -> &'static str {
+/// Built-in UI text, used when the game's `lang/<locale>/ui.ron` does not
+/// have the key (see `lang::Texts::ui`). Turkish locales get Turkish,
+/// everything else English.
+pub fn builtin_ui_text(lang: &str, key: &str) -> &'static str {
     const TABLE: &[(&str, &str, &str)] = &[
         ("new_game", "Yeni Oyun", "New Game"),
         ("continue", "Devam Et", "Continue"),
         ("load", "Yükle", "Load"),
         ("quit", "Çıkış", "Quit"),
+        ("language", "Dil", "Language"),
         ("items", "Eşyalar", "Items"),
         ("save", "Kaydet", "Save"),
         ("to_title", "Başlığa Dön", "Back to Title"),
@@ -222,17 +210,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_money_and_time() {
+    fn names_and_time() {
         assert_eq!(display_name("ada"), "Ada");
         assert_eq!(display_name("çınar"), "Çınar");
         assert_eq!(display_name("eski_anahtar"), "Eski anahtar");
         assert_eq!(display_name(""), "");
-        let units = [Currency {
-            id: "altın".into(),
-            value: 1,
-        }];
-        assert_eq!(format_money(250, &units), "250 altın");
-        assert_eq!(format_money(250, &[]), "250");
         assert_eq!(format_time(3725.9), "1:02:05");
     }
 
@@ -249,8 +231,8 @@ mod tests {
 
     #[test]
     fn every_ui_key_has_text() {
-        assert_eq!(ui_text("tr-tr", "save"), "Kaydet");
-        assert_eq!(ui_text("en-us", "save"), "Save");
-        assert_eq!(ui_text("en-us", "nope"), "???");
+        assert_eq!(builtin_ui_text("tr-tr", "save"), "Kaydet");
+        assert_eq!(builtin_ui_text("en-us", "save"), "Save");
+        assert_eq!(builtin_ui_text("en-us", "nope"), "???");
     }
 }

@@ -11,9 +11,9 @@ label bahce_yuklendi:
     fade out 0
     wait 0.5
     fade in 1.5
-    narrator "Güneşli bir sabah. Bahçede kuşlar ötüyor."
+    narrator "Güneşli bir sabah. Bahçede kuşlar ötüyor."  #line:bahce_001
     show ada happy
-    ada "Eve girmeden önce Deniz'e bir uğrayalım."
+    ada "Eve girmeden önce Deniz'e bir uğrayalım."  #line:bahce_002
 
 label deniz_konus:
     show deniz
@@ -22,87 +22,87 @@ label deniz_konus:
         set flags.deniz_ile_konustu = true
         emotion deniz happy
         show deniz
-        deniz "{b}Nihayet!{/b} Sabahtan beri sizi bekliyorum.{w=0.4} Bir şey göstereceğim."
+        deniz "{b}Nihayet!{/b} Sabahtan beri sizi bekliyorum.{w=0.4} Bir şey göstereceğim."  #line:bahce_003
         move deniz up 1
         face deniz right
-        deniz "Evin içinde eski bir {color=yellow}anahtar{/color} olmalı. Bahçedeki çiti o açıyor."
+        deniz "Evin içinde eski bir {color=yellow}anahtar{/color} olmalı. Bahçedeki çiti o açıyor."  #line:bahce_004
         move deniz to 14 6
         face deniz left
     menu:
-        "Nasılsın?":
+        "Nasılsın?":  #line:bahce_005
             call deniz_halini_anlat
-        "Partiyi düzenleyelim":
+        "Partiyi düzenleyelim":  #line:bahce_006
             jump parti_duzeni
-        "Kayıt kuralları":
+        "Kayıt kuralları":  #line:bahce_007
             call kayit_kurallari
-        "Para ne durumda?":
+        "Para ne durumda?":  #line:bahce_008
             if money >= 250:
-                deniz "{var:money} altının var. Zengin oldun!"
+                deniz "{var:money} altının var. Zengin oldun!"  #line:bahce_009
             elif money > 0:
-                deniz "Sadece {var:money} altın mı? Kanepenin altına bir bak."
+                deniz "Sadece {var:money} altın mı? Kanepenin altına bir bak."  #line:bahce_010
             else:
-                deniz "Cebin boş görünüyor. Evdeki kanepenin altına baktın mı?"
-        "Sana borcum vardı":
+                deniz "Cebin boş görünüyor. Evdeki kanepenin altına baktın mı?"  #line:bahce_011
+        "Sana borcum vardı":  #line:bahce_012
             if money >= 50:
                 take money 50
-                deniz "50 altın, tamam. Kalan: {var:money}."
+                deniz "50 altın, tamam. Kalan: {var:money}."  #line:bahce_013
             else:
-                deniz "Önemli değil, sonra ödersin."
-        "Görüşürüz":
+                deniz "Önemli değil, sonra ödersin."  #line:bahce_014
+        "Görüşürüz":  #line:bahce_015
             emotion deniz neutral
             show deniz
-            deniz "Görüşürüz!"
+            deniz "Görüşürüz!"  #line:bahce_016
             hide deniz
             end
-    deniz "Başka bir şey olursa buradayım."
+    deniz "Başka bir şey olursa buradayım."  #line:bahce_017
 
 label kayit_kurallari:
     # save_mode: menüden kayıt serbest / yalnızca kayıt noktalarında / kapalı.
-    deniz "Kayıt kurallarını ben belirliyorum. Bugün nasıl olsun?"
+    deniz "Kayıt kurallarını ben belirliyorum. Bugün nasıl olsun?"  #line:bahce_018
     menu:
-        "Her yerde kaydedilebilsin":
+        "Her yerde kaydedilebilsin":  #line:bahce_019
             save_mode anywhere
-            deniz "Tamam, menüden istediğin an kaydedebilirsin."
-        "Yalnızca kayıt noktalarında":
+            deniz "Tamam, menüden istediğin an kaydedebilirsin."  #line:bahce_020
+        "Yalnızca kayıt noktalarında":  #line:bahce_021
             save_mode points_only
-            deniz "Kayıt için parlayan yıldızları bul."
-        "Hiç kaydedilmesin":
+            deniz "Kayıt için parlayan yıldızları bul."  #line:bahce_022
+        "Hiç kaydedilmesin":  #line:bahce_023
             save_mode disabled
-            deniz "Artık hiçbir yerde kaydedemezsin. Cesursun!"
+            deniz "Artık hiçbir yerde kaydedemezsin. Cesursun!"  #line:bahce_024
     return
 
 label deniz_halini_anlat:
     if party.deniz.emotion == "happy":
-        deniz "Harikayım! {shake}Heyecandan titriyorum!{/shake}"
+        deniz "Harikayım! {shake}Heyecandan titriyorum!{/shake}"  #line:bahce_025
     else:
         emotion deniz sad
         show deniz
-        deniz "Eh işte... Biraz yorgunum."
+        deniz "Eh işte... Biraz yorgunum."  #line:bahce_026
     return
 
 label parti_duzeni:
     menu:
-        "Cem biraz dinlensin":
+        "Cem biraz dinlensin":  #line:bahce_027
             if party.cem.in_party:
                 leave cem
-                narrator "Cem gruptan ayrıldı."
+                narrator "Cem gruptan ayrıldı."  #line:bahce_028
             else:
-                narrator "Cem zaten grupta değil."
-        "Cem geri gelsin":
+                narrator "Cem zaten grupta değil."  #line:bahce_029
+        "Cem geri gelsin":  #line:bahce_030
             if party.cem.in_party:
-                narrator "Cem zaten grupta."
+                narrator "Cem zaten grupta."  #line:bahce_031
             else:
                 join cem
-                narrator "Cem gruba katıldı."
-        "Bora öne geçsin":
+                narrator "Cem gruba katıldı."  #line:bahce_032
+        "Bora öne geçsin":  #line:bahce_033
             leader bora
-            narrator "Artık Bora önde."
-        "Ada önde olsun":
+            narrator "Artık Bora önde."  #line:bahce_034
+        "Ada önde olsun":  #line:bahce_035
             leader ada
-        "Ada pijamasını giysin":
+        "Ada pijamasını giysin":  #line:bahce_036
             outfit ada pajama
-            narrator "Ada pijamasını giydi. Neden olmasın?"
-        "Ada normal kıyafetine dönsün":
+            narrator "Ada pijamasını giydi. Neden olmasın?"  #line:bahce_037
+        "Ada normal kıyafetine dönsün":  #line:bahce_038
             outfit ada default
 
 label cinar_volta:
@@ -118,23 +118,23 @@ label cinar_volta:
 label cinar_konus:
     ambient stop cinar_volta
     show cinar
-    cinar "Sabah yürüyüşü yapıyorum. Günde yüz tur!"
+    cinar "Sabah yürüyüşü yapıyorum. Günde yüz tur!"  #line:bahce_039
     if has_item("elma"):
-        cinar "Elma mı o? Bir tane alabilir miyim?"
+        cinar "Elma mı o? Bir tane alabilir miyim?"  #line:bahce_040
         menu:
-            "Al, senin olsun":
+            "Al, senin olsun":  #line:bahce_041
                 take item elma
                 emotion cinar happy
                 show cinar
-                cinar "Teşekkürler!"
-            "Kusura bakma":
+                cinar "Teşekkürler!"  #line:bahce_042
+            "Kusura bakma":  #line:bahce_043
                 emotion cinar angry
                 show cinar
-                cinar "Hıh."
+                cinar "Hıh."  #line:bahce_044
     ambient start cinar_volta
 
 label tabela:
-    sign "{color=yellow}Uyarı:{/color} Gölde yüzmek yasaktır.\n- Bahçe Yönetimi"
+    sign "{color=yellow}Uyarı:{/color} Gölde yüzmek yasaktır.\n- Bahçe Yönetimi"  #line:bahce_045
 
 label gol_kenari:
     # Tetik alanı (on_enter): üstüne basınca çalışır.
@@ -144,48 +144,48 @@ label gol_kenari:
     sfx su_sicramasi
     emotion bora happy
     show bora
-    bora "Gölde bir balık zıpladı!{w=0.6} Gördün mü?"
+    bora "Gölde bir balık zıpladı!{w=0.6} Gördün mü?"  #line:bahce_046
 
 label cit_kilitli:
     # on_touch: çite çarpınca. Anahtar alınınca çit kaybolur (Tiled: condition).
     show ada
-    ada "Çit kilitli. Bir anahtar lazım."
+    ada "Çit kilitli. Bir anahtar lazım."  #line:bahce_047
 
 label sandik:
     if room.picked:
-        narrator "Sandık boş."
+        narrator "Sandık boş."  #line:bahce_048
     else:
         set room.picked = true
         give item elma 3
-        narrator "Sandıktan {var:item.count(\"elma\")} elma çıktı!"
+        narrator "Sandıktan {var:item.count(\"elma\")} elma çıktı!"  #line:bahce_049
         # EXP düşmemiş üyelere eşit bölünür (kalan parti sırasına göre dağılır).
         give exp 10
-        narrator "Parti 10 EXP kazandı. Ada'nın EXP'si: {var:party.ada.exp}."
+        narrator "Parti 10 EXP kazandı. Ada'nın EXP'si: {var:party.ada.exp}."  #line:bahce_050
 
 label kayit_noktasi:
     # save_point objesi kendi script'iyle: önce iyileştir, sonra kayıt menüsü.
     if party.ada.hp < party.ada.max_hp:
-        narrator "Işık yaralarını sarıyor."
+        narrator "Işık yaralarını sarıyor."  #line:bahce_051
     heal party
-    narrator "Parlayan ışığa dokundun. İçin rahatladı."
+    narrator "Parlayan ışığa dokundun. İçin rahatladı."  #line:bahce_052
     save_point
-    narrator "Yoluna devam et."
+    narrator "Yoluna devam et."  #line:bahce_053
 
 label gelecek:
     # Sonraki kilometre taşlarının komutları: parse edilir, şimdilik
     # uyarıyla atlanır (konsola bakın).
-    sign "Bu tabela henüz gelmemiş komutları dener. Uyarılar konsolda."
+    sign "Bu tabela henüz gelmemiş komutları dener. Uyarılar konsolda."  #line:bahce_054
     music gizem
     stop music 1.0
     camera shake
     emit tabela_okundu
     novel:
         bg orman
-        narrator "Bu satır M6'da görünecek."
+        narrator "Bu satır M6'da görünecek."  #line:bahce_055
     battle haydutlar music savas:
         on win:
-            narrator "Kazandın."
+            narrator "Kazandın."  #line:bahce_056
         on lose:
             game_over
     credits
-    sign "Hepsi bu kadar."
+    sign "Hepsi bu kadar."  #line:bahce_057
