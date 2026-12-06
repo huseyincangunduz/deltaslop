@@ -65,6 +65,7 @@ Encounter tanımı (birden çok düşman, arka plan, müzik) `data/encounters/*.
 ## 6. Sonuç
 - `battle` komutu iki sonuç üretir: `win` / `lose`.
 - `on lose` yazılmamışsa → `game_over` (o da `_hooks.story`'deki `on game_over` ile override edilebilir).
+- Kazanınca düşmanların EXP'si, savaş boyunca alınan hasara göre ağırlıklı olarak düşmemiş (HP ≥ 1) üyelere dağıtılır. Formül `DESIGN.md` §3 "Deneyim puanı"nda. Savaş bunun için üye başına alınan toplam hasarı tutar.
 
 ---
 

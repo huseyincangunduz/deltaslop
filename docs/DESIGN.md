@@ -24,13 +24,13 @@
 ## 1. Proje Yapısı
 
 ```
-jrpg/
+deltaslop/
 ├─ Cargo.toml               # workspace
 ├─ crates/
 │  ├─ engine/               # çalışma zamanı: modlar, render, input, ses
 │  ├─ story/                # .story lexer + parser + AST + interpreter (macroquad'dan bağımsız!)
-│  ├─ data/                 # serde tipleri: room, item, enemy, pattern, character, save
-│  └─ tools/                # CLI: `jrpg pack`, `jrpg check`, `jrpg lang-extract`
+│  ├─ data/                 # serde tipleri: room, item, enemy, pattern, encounter, character, save
+│  └─ tools/                # CLI, binary adı `deltaslop`: `deltaslop pack`, `deltaslop check`, `deltaslop lang-extract`
 ├─ runner/                  # binary: `runner <oyun_klasörü>`
 └─ games/
    └─ demo/                 # örnek oyun (motor testleri bu oyunla yapılır)
@@ -49,6 +49,7 @@ games/demo/
 │  ├─ characters/*.ron      # oyuncu karakterleri ve NPC'ler
 │  ├─ items/*.ron
 │  ├─ enemies/*.ron
+│  ├─ encounters/*.ron      # savaş karşılaşmaları: düşmanlar, arka plan, müzik (bkz. COMBAT.md)
 │  └─ patterns/*.ron        # mermi desenleri
 ├─ assets/
 │  ├─ tilesets/
@@ -89,13 +90,25 @@ Motor her an bir **mod yığını** çalıştırır. En üstteki mod input alır
 ```
 loop {
     input.poll()
-    story_vm.step(dt)       // aktif script(ler) ilerler, komut üretir
+    story_vm.step(dt)       // ana kanal + ambiyans kanalı ilerler, komut üretir (§2.3)
     mode_stack.update(dt)   // komutları uygular
     mode_stack.draw()       // sanal 640x480'e çiz, sonra ekrana ölçekle
 }
 ```
 
 Script VM **komut üretir**, motor **uygular**. Örneğin `show kel sad` → `Command::ShowPortrait { who: "kel", emotion: "sad" }`. Bu ayrım `story` crate'ini test edilebilir tutar.
+
+### 2.3 Script kanalları
+Script'ler iki kanalda çalışır:
+
+| Kanal | Ne çalışır | Eşzamanlılık |
+|---|---|---|
+| **Ana (story)** | Hikaye akışı: `on_interact`, `on_enter`, `on_touch`, `on_load`, hook'lar, konsoldan `jump` | Aynı anda **tek** script. Meşgulken gelen tetikler **FIFO kuyruğa** girer, sırası gelince çalışır. Çalışırken oyuncunun dünyadaki hareketi kilitlenir. |
+| **Ambiyans** | Arka plan davranışları: NPC'nin volta atması, kuşların uçması, periyodik ses | **Paralel**, istendiği kadar script. Oyuncu girdisini kilitlemez. |
+
+- Ambiyans script'i başlatma: oda/obje property'si `ambient: <label>` (oda yüklenince başlar) veya `ambient start <label>` / `ambient stop <label>` komutları.
+- Oda değişince o odanın ambiyans script'leri durdurulur.
+- Ambiyans kanalında **oyuncuyu bekleten komutlar yasak**: konuşma, `menu`, `battle`, `novel`, `teleport`, `lock_input`, `save_point`. `deltaslop check` bunları hata olarak raporlar. Çalışma anında karşılaşılırsa uyarı loglanır ve komut atlanır.
 
 ---
 
@@ -105,8 +118,7 @@ Script'ten erişilebilen tek kaynak. Kaydedilen her şey burada.
 
 ```rust
 struct GlobalState {
-    party: Vec<CharacterId>,        // sıralı; [0] = takım lideri
-    leader: CharacterId,
+    party: Vec<CharacterId>,        // sıralı; party[0] = takım lideri (ayrı alan yok, `leader()` bunu döndürür)
     members: HashMap<CharacterId, MemberStats>, // hp, max_hp, mp, max_mp, level, exp, emotion
     wallet: u64,                    // en küçük birim cinsinden
     inventory: Inventory,           // item_id -> adet
@@ -132,9 +144,16 @@ currency: [
 `wallet = 1234` → "12 altın 3 gümüş 4 bakır" olarak gösterilir. Tek birimli oyun için listeye tek eleman yazılır.
 
 ### Takım lideri
-- Explore modunda haritada görünen ve kontrol edilen karakter = `leader`.
+- Lider her zaman `party[0]`'dır. Ayrı bir alan tutulmaz, böylece iki kaynağın birbiriyle çelişmesi mümkün olmaz.
+- Explore modunda haritada görünen ve kontrol edilen karakter liderdir.
 - Diğer üyeler lideri takip eder (Omori tarzı "yılan" takibi, adım geçmişi kuyruğu ile).
-- Lider değiştirme: menüden veya script'ten (`leader basil`). `game.ron`'da `allow_leader_switch: bool`.
+- Lider değiştirme: menüden veya script'ten (`leader basil` → basil `party[0]`'a taşınır). `game.ron`'da `allow_leader_switch: bool`.
+
+### Deneyim puanı (EXP)
+- **Düşmüş** üye: HP < 1. Düşmüş üyeler EXP almaz.
+- **Savaş EXP'si** (düşmanların `exp` toplamı) savaş sonunda düşmemiş üyelere dağıtılır. Dağıtım o savaşta **alınan hasara göre ağırlıklıdır**: en çok hasar alan en çok EXP'yi, en az hasar alan en az EXP'yi alır.
+  - Formül: toplamın `exp_damage_weight` kadarı (`game.ron`, varsayılan `0.5`) alınan hasarla orantılı dağıtılır. Kalanı eşit bölünür. Kimse hasar almadıysa tamamı eşit bölünür. Yuvarlamadan artan puan en çok hasar alana verilir.
+- **Script EXP'si**: `give exp <n>` düşmemiş üyelere eşit bölünür. `give exp <n> <kar>` yalnızca o kişiye verilir.
 
 ### Duygu (emotion)
 Her üyenin bir `emotion` alanı vardır (`neutral`, `happy`, `sad`, `angry` ...; liste `game.ron`'da). Script: `emotion kel sad`.
@@ -147,6 +166,7 @@ Duygu **yalnızca anlatıya aittir**: portreleri, boydan görselleri ve diyalogl
 
 ### 4.1 Yazım: Tiled
 - Her oda bir `rooms/<room_id>.tmj`. `room_id` = dosya adı → **global benzersiz**.
+- Tileset'ler `.tmj` içine **gömülü** olmalı ya da JSON (`.tsj`) olarak dışarıda durmalı. XML `.tsx` desteklenmez: yükleyici bunu net bir hata mesajıyla bildirir.
 - Katmanlar (isim kuralı):
   - `ground`, `decor`, `above` → tile katmanları (`above` oyuncunun üstünde çizilir)
   - `collision` → tile katmanı (dolu = geçilmez) veya dikdörtgen objeler
@@ -169,19 +189,23 @@ Duygu **yalnızca anlatıya aittir**: portreleri, boydan görselleri ve diyalogl
 | Property | Tip | Açıklama |
 |---|---|---|
 | `id` | string | Oda içinde benzersiz |
-| `kind` | enum | `npc`, `item`, `sign`, `door`, `trigger`, `save_point`, `decor` |
+| `kind` | enum | `npc`, `item`, `sign`, `door`, `trigger`, `save_point`, `decor`, `spawn` |
 | `sprite` | string | `kel-default` gibi sprite referansı |
 | `solid` | bool | Çarpışma |
 | `on_interact` | string | Z ile etkileşimde çağrılacak story label'ı |
 | `on_enter` | string | Alana girince (trigger) |
 | `on_touch` | string | Değince (örn. düşman sprite'ı → savaş) |
 | `condition` | string | İfade; false ise obje yok sayılır (örn. `not flags.kapi_acik`) |
-| `target_room`, `target_spawn` | string | `door` için |
+| `target_room`, `target_spawn` | string | `door` için. `target_spawn` = hedef odadaki bir `spawn` objesinin `id`'si |
+| `facing` | enum | `spawn` için, varsayılan `down`: karakterlerin doğduğunda baktığı yön |
+| `ambient` | string | Oda yüklenince ambiyans kanalında başlayan label (§2.3) |
 
-Odanın kendi property'leri: `music`, `on_load` (oda yüklenince çalışan label), `save_allowed`.
+**`spawn` objeleri** normal oynanışta görünmez ve çarpışmaya katılmaz (F1 debug overlay'de gösterilir). `teleport <oda> <spawn_id>` ile ya da bir kapıdan geçince parti o karede, spawn'ın `facing` yönüne bakarak doğar. Takipçiler liderle aynı kareden başlar. Spawn bulunamazsa haritanın (0,0) karesi kullanılır ve uyarı loglanır.
+
+Odanın kendi property'leri: `music`, `on_load` (oda yüklenince çalışan label), `ambient`, `save_allowed`.
 
 ### 4.4 Derleme
-`jrpg pack games/demo` → tüm `.tmj`, `.ron`, `.story` dosyalarını doğrular, parse eder ve `games/demo/build/game.pak` (postcard) üretir. Geliştirme sırasında motor ham dosyaları okur (**hot reload**: F5 ile oda/script yeniden yüklenir), dağıtımda `.pak` okur.
+`deltaslop pack games/demo` → tüm `.tmj`, `.ron`, `.story` dosyalarını doğrular, parse eder ve `games/demo/build/game.pak` (postcard) üretir. Geliştirme sırasında motor ham dosyaları okur (**hot reload**: F5 ile oda/script yeniden yüklenir), dağıtımda `.pak` okur.
 
 ---
 
@@ -259,7 +283,7 @@ label kanepe_altinda_para:
         set room.picked = true
 
 label haydut_savasi:
-    battle haydutlar music "battle_01":
+    battle haydutlar music battle_01:
         on win:
             give exp 40
             jump haydut_sonrasi
@@ -275,7 +299,9 @@ label haydut_savasi:
 ### 6.2 Sözdizimi kuralları
 - Girinti 4 boşluk (tab hatası açıkça raporlanır, satır/sütun ile).
 - `#` yorum. `#line:<id>` özel etiket: o satırın **çeviri anahtarı**.
+- `show <kar> <duygu>`: `novel:` bloğu içinde varsayılan olarak **boydan görsel** (fullbody), dışında **portre** gösterir. Açıkça seçmek için `show <kar> fullbody <duygu>` / `show <kar> portrait <duygu>`.
 - Karakter konuşması: `<karakter_id> "metin"`. `narrator` ve `sign` özel konuşmacılar (portresiz).
+- **ID'ler** (oda, spawn, label, müzik, eşya, karakter, encounter...) tırnaksız yazılır: harf, rakam ve `_` içerebilir (örn. `battle_01`). ID'nin sayı olması gerekmez. Tırnaklı yazım (`"battle_01"`) da kabul edilir. Tırnaklı string olarak yalnızca konuşma ve menü metinleri yazılır.
 - Metin içi biçimlendirme: `{b}kalın{/b}`, `{shake}titreyen{/shake}`, `{w=0.5}` (bekle), `{color=red}...{/color}`, `{var:flags.isim}`.
 
 ### 6.3 Komutlar (v1)
@@ -285,9 +311,10 @@ label haydut_savasi:
 | Akış | `label`, `jump`, `call` / `return`, `if / elif / else`, `menu`, `wait <sn>`, `end` |
 | Değişken | `set <yol> = <ifade>`, `emotion <kar> <duygu>` |
 | Diyalog | `<kar> "..."`, `show <kar> <duygu>`, `hide <kar>`, `novel:` bloğu, `bg <isim>` |
-| Dünya | `teleport <oda> <spawn>`, `move <obje> to <x> <y>`, `face <obje> <yön>`, `camera ...`, `fade in/out`, `lock_input` / `unlock_input` |
+| Dünya | `teleport <oda> <spawn_id>`, `move <obje> to <x> <y>`, `face <obje> <yön>`, `camera ...`, `fade in/out`, `lock_input` / `unlock_input` |
 | Parti | `join <kar>`, `leave <kar>`, `leader <kar>`, `outfit <kar> <varyasyon>`, `heal <kar\|party>` |
-| Eşya/para | `give item <id> [adet]`, `take item <id> [adet]`, `give money <n>`, `take money <n>`, `give exp <n>` |
+| Eşya/para | `give item <id> [adet]`, `take item <id> [adet]`, `give money <n>`, `take money <n>`, `give exp <n> [kar]` (bkz. §3 EXP) |
+| Ambiyans | `ambient start <label>`, `ambient stop <label>` (§2.3) |
 | Kayıt | `save_point`, `save_mode anywhere\|points_only\|disabled`, `autosave` |
 | Ses | `music <id>`, `sfx <id>`, `stop music [fade]` |
 | Savaş | `battle <encounter_id> [music ..]:` + `on win:` / `on lose:` |
@@ -298,7 +325,7 @@ Küçük bir ifade dili: `and or not == != < <= > >= + - * /`, sayılar, string,
 - `flags.x` — global script değişkenleri
 - `party.kel.hp`, `party.leader`, `party.size`
 - `money`, `item.count("anahtar")`, `has_item("anahtar")`
-- `room.<alan>` — çağıran objenin kalıcı durumu
+- `room.<alan>` — çağıran objenin kalıcı durumu. Label bir objeden çağrılmadıysa (`jump`, hook, konsol) `room.*` kullanımı **hatadır**: `dosya:satır:sütun` ile raporlanır ve o script durdurulur. Oyun çökmez.
 - `lang` — aktif dil
 
 ### 6.5 Global olay kancaları
@@ -312,14 +339,14 @@ on game_over:
     teleport beyaz_oda spawn_center
 
 on room_enter beyaz_oda:
-    music "white_space"
+    music white_space
 ```
 Kanca yoksa motor varsayılan davranışı uygular.
 
 ### 6.6 Uygulama notları
 - Pipeline: **lexer → parser → AST → (doğrulama) → tree-walking interpreter**. Bytecode şimdilik gereksiz.
 - Interpreter **coroutine gibi** çalışır: `say`, `wait`, `menu`, `battle` gibi komutlarda duraklar, motor cevap verince devam eder.
-- `jrpg check` → tanımsız label, olmayan karakter/eşya/oda, eksik çeviri, duplicate `#line` id'leri raporlar.
+- `deltaslop check` → tanımsız label, olmayan karakter/eşya/oda, eksik çeviri, duplicate `#line` id'leri raporlar.
 - Hata mesajları dosya:satır:sütun + insanca açıklama içermeli.
 
 ---
@@ -327,7 +354,7 @@ Kanca yoksa motor varsayılan davranışı uygular.
 ## 7. Çeviriler (tr-tr, en-us)
 
 - Script **ana dilde** yazılır (`game.ron`: `source_lang: "tr-tr"`).
-- `jrpg lang-extract` → `#line` etiketsiz satırlara otomatik ID ekler ve `lang/<dil>/<dosya>.ron` tablolarını günceller:
+- `deltaslop lang-extract` → `#line` etiketsiz satırlara otomatik ID ekler ve `lang/<dil>/<dosya>.ron` tablolarını günceller:
 
 ```ron
 // lang/en-us/basil_house.ron
@@ -349,7 +376,9 @@ Kanca yoksa motor varsayılan davranışı uygular.
 - Kayıt = `GlobalState` + oyun sürümü + zaman damgası + ekran görüntüsü küçüğü (opsiyonel). Format: postcard + sürüm başlığı. Debug için RON export.
 - Birden çok slot (varsayılan 3) + 1 autosave.
 - Konum: `directories` crate ile platforma uygun kullanıcı veri klasörü.
-- **Sürüm uyumu:** `flags` serbest map olduğu için yeni değişkenler eski kayıtları bozmaz; eksik değişkenler varsayılan değeri alır.
+- **Sürüm uyumu:**
+  - `flags` serbest bir map olduğu için yeni değişkenler eski kayıtları bozmaz. Eksik değişkenler varsayılan değeri alır.
+  - postcard kendini tanımlayan bir format **değildir**: `GlobalState`'e alan eklemek ya da alan çıkarmak eski kayıtları okunamaz hale getirir. Bu yüzden kayıt başlığında `save_format: u32` tutulur. Şema her değiştiğinde bu sayı artırılır ve bir önceki sürümden yeni sürüme açık bir migrasyon fonksiyonu yazılır (`v1 → v2 → ...` zinciri). Tanınmayan bir sürüm oyunu çökertmez: kayıt "uyumsuz" olarak işaretlenir.
 
 ---
 
@@ -361,6 +390,7 @@ Savaş ayrı bir moddur (`Combat`) ve **ayrı dosyada tasarlanır: `docs/COMBAT.
 - Savaş `win` veya `lose` sonucuyla biter; script `on win:` / `on lose:` bloklarıyla karşılık verir.
 - `on lose` yazılmamışsa → `game_over` (o da `_hooks.story`'deki `on game_over` ile override edilebilir).
 - Savaş, `GlobalState` içindeki parti statlarını (HP, MP, seviye) okur ve sonunda günceller.
+- Savaş sonunda EXP, o savaşta alınan hasara göre ağırlıklı olarak düşmemiş üyelere dağıtılır (§3 EXP). Bunun için savaş, üye başına alınan toplam hasarı tutar.
 - Veriler: `data/enemies/`, `data/patterns/`, `data/encounters/` (formatları COMBAT.md'de).
 
 Bu arayüz sabit kaldığı sürece savaşın iç detayları motorun diğer kısımlarını etkilemeden değişebilir.
@@ -384,12 +414,12 @@ Her adım **çalışan bir şeyle** bitmeli. Bir sonrakine geçmeden önce kabul
 | **M0** | Workspace iskeleti, pencere, sanal 640×480, input soyutlaması | `cargo run -p runner -- games/demo` siyah ekran + FPS açar; `cargo test` geçer |
 | **M1** | Tiled oda yükleme, tile çizimi, grid hareketi (§4.2), kare bazlı çarpışma, kamera, kapılar | Demo'da 2 oda arası kapıyla gezilebiliyor; kısa basış yön değiştiriyor, basılı tutmak kesintisiz yürütüyor |
 | **M2** | Sprite map + animasyon, parti takibi, lider değiştirme | 3 kişilik parti lideri takip ediyor |
-| **M3** | `.story` lexer/parser/interpreter + diyalog kutusu + portre + menu | §6.1 örneği (savaş hariç) çalışıyor; parser'ın birim testleri var |
+| **M3** | `.story` lexer/parser/interpreter + diyalog kutusu + portre + menu | §6.1 örneği (savaş hariç) çalışıyor; parser'ın birim testleri var. Not: `set`, `give`, `emotion`, `room.*` bu aşamada bellekteki geçici bir duruma yazar; kalıcılık ve kayıt M4'te gelir |
 | **M4** | GlobalState, envanter, para, oda kalıcı durumu, kayıt/yükleme + save modları | Para topla → kaydet → kapat → yükle → para duruyor |
 | **M5** | Çeviri sistemi + yerelleştirilmiş assetler + `lang-extract` | Oyun içinden tr↔en geçince metin ve tabela görseli değişiyor |
 | **M6** | `Novel` modu, hook'lar, game over | Varsayılan ve override edilmiş game over çalışıyor |
 | **M7** | Savaş v1 (`docs/COMBAT.md`'deki **sabit kararlar** kadarı) | Demo'da bir düşmanla baştan sona savaş, win/lose script'e dönüyor |
-| **M8** | `jrpg pack` + `jrpg check`, debug konsolu | `.pak` ile oyun açılıyor; `check` hatalı scriptte satır numarası veriyor |
+| **M8** | `deltaslop pack` + `deltaslop check`, debug konsolu | `.pak` ile oyun açılıyor; `check` hatalı scriptte satır numarası veriyor |
 | **M9** | COMBAT.md fikir havuzundan seçilenler | Tasarımcı kararına göre |
 
 ---
