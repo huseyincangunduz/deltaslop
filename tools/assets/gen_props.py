@@ -1,5 +1,5 @@
 """Generates flat-color placeholder sprites for the demo's props
-(sign, key, fence, chest): assets/sprites/<name>-default.sprite.png + .ron.
+(sign, key, fence, chest, save point): assets/sprites/<name>-default.sprite.png + .ron.
 
 Usage: python3 tools/assets/gen_props.py games/demo   (needs Pillow)
 """
@@ -41,7 +41,15 @@ def sandik(d):
     d.rectangle([4, 12, 27, 17], fill=(170, 110, 50), outline=OUT)
     d.rectangle([14, 16, 17, 20], fill=(240, 200, 60), outline=OUT)
 
+def kayit(d):
+    # Save point: a glowing four-pointed star.
+    d.ellipse([6, 6, 25, 25], fill=(255, 240, 150, 90))
+    d.polygon([(16, 2), (19, 13), (30, 16), (19, 19), (16, 30), (13, 19), (2, 16), (13, 13)],
+              fill=(255, 225, 90), outline=OUT)
+    d.ellipse([13, 13, 18, 18], fill=(255, 255, 230))
+
 prop("tabela", tabela)
+prop("kayit", kayit)
 prop("anahtar", anahtar)
 prop("cit", cit)
 prop("sandik", sandik)

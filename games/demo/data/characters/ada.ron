@@ -2,4 +2,6 @@
     name_key: "char_ada",
     sprite: "ada",
     outfit: "default",
+    max_hp: 24,
+    max_mp: 12,
 )

@@ -113,3 +113,41 @@ fn demo_scripts_parse_without_errors() {
         }
     }
 }
+
+#[test]
+fn demo_save_setup() {
+    use data::{split_money, CharacterDef, GameState, SavePolicy};
+
+    let dir = demo_dir();
+    let config = GameConfig::load(&dir).unwrap();
+    assert_eq!(config.save_mode, SavePolicy::Anywhere);
+    assert!(config.save_slots >= 1);
+    assert_eq!(
+        split_money(250, &config.currency),
+        [("altın".to_string(), 250)]
+    );
+
+    // Both rooms have a save point with a sprite; the house forbids menu saves.
+    for id in ["bahce", "ev"] {
+        let room = tiled::load_room(&dir, id).unwrap();
+        let point = room
+            .objects
+            .iter()
+            .find(|o| o.kind == ObjectKind::SavePoint)
+            .unwrap_or_else(|| panic!("{id}: no save point"));
+        let sprite = point.prop("sprite").unwrap();
+        assert!(dir
+            .join(format!("assets/sprites/{sprite}.sprite.png"))
+            .exists());
+    }
+    let ev = tiled::load_room(&dir, "ev").unwrap();
+    assert_eq!(
+        ev.properties.get("save_allowed"),
+        Some(&data::room::PropValue::Bool(false))
+    );
+
+    // Character files give starting stats to a new game.
+    let state = GameState::new_game(&config, &CharacterDef::load_all(&dir));
+    assert_eq!(state.members["bora"].max_hp, 30);
+    assert_eq!(state.members["deniz"].hp, 20);
+}

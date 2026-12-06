@@ -17,6 +17,10 @@ thiserror = "2.0.21"
 anyhow = "1.0.105"
 log = "0.4.35"
 env_logger = "0.11.12"
+# Save files: compact binary format (DESIGN.md §8).
+postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
+# Per-user data folder for save files.
+directories = "6.0.0"
 
 data = { path = "crates/data" }
 story = { path = "crates/story" }

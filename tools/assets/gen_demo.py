@@ -127,7 +127,10 @@ write_map("bahce", W, H,
      obj(8, "gol_kenari", "trigger", 7, 11, on_enter="gol_kenari"),
      obj(9, "cit", "decor", 19, 13, sprite="cit-default", solid=True, condition='not has_item("anahtar")',
          on_touch="cit_kilitli"),
-     obj(10, "sandik", "item", 21, 13, sprite="sandik-default", solid=True, on_interact="sandik")],
+     obj(10, "sandik", "item", 21, 13, sprite="sandik-default", solid=True, on_interact="sandik"),
+     # Save point with its own script (heals, then `save_point`).
+     obj(11, "kayit_isigi", "save_point", 14, 10, sprite="kayit-default", solid=True,
+         on_interact="kayit_noktasi")],
     [prop("music", "bahce"), prop("on_load", "bahce_yuklendi")])
 
 # ---- ev: 12x9, smaller than the screen so it is centered ----
@@ -153,6 +156,9 @@ write_map("ev", W, H,
      obj(4, "kanepe", "decor", 8, 2, w=2, solid=True, on_interact="kanepe"),
      obj(5, "yatak", "decor", 1, 5, h=2, solid=True, on_interact="yatak"),
      obj(6, "anahtar", "item", 9, 6, sprite="anahtar-default", condition="not flags.anahtar_alindi",
-         on_interact="anahtar")],
-    [prop("on_load", "ev_giris")])
+         on_interact="anahtar"),
+     # Save point without a script: Z opens the save menu directly.
+     obj(7, "kayit_yildizi", "save_point", 10, 4, sprite="kayit-default", solid=True)],
+    # No saving from the menu in the house; the save point still works.
+    [prop("on_load", "ev_giris"), prop("save_allowed", False)])
 print("ok")

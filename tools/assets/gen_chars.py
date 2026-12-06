@@ -18,6 +18,8 @@ CHARS = {
     "deniz": ((180, 70, 40),  (150, 90, 200), (50, 50, 70)),
     "cinar": ((150, 150, 150), (240, 150, 60), (60, 80, 60)),
 }
+# Starting stats written to data/characters/<id>.ron: (max_hp, max_mp)
+STATS = {"ada": (24, 12), "bora": (30, 6), "cem": (18, 16), "deniz": (20, 10), "cinar": (20, 10)}
 # Extra outfits: (char, outfit) -> shirt color override
 OUTFITS = {("ada", "pajama"): (170, 210, 240)}
 SKIN = (240, 200, 160)
@@ -78,5 +80,7 @@ for cid, outfit, hair, shirt, pants in sheets():
     if outfit != "default":
         continue
     with open(f"{game}/data/characters/{cid}.ron", "w") as f:
-        f.write(f'(\n    name_key: "char_{cid}",\n    sprite: "{cid}",\n    outfit: "default",\n)\n')
+        hp, mp = STATS[cid]
+        f.write(f'(\n    name_key: "char_{cid}",\n    sprite: "{cid}",\n    outfit: "default",\n'
+                f'    max_hp: {hp},\n    max_mp: {mp},\n)\n')
 print("ok")

@@ -12,6 +12,8 @@ label ev_giris:
     ada "Burası hep böyle {color=#88ccff}serin{/color} miydi?"
     face ada up
     unlock_input
+    # İlk girişte otomatik kayıt (başlıktaki "Devam Et" en yeni kaydı açar).
+    autosave
 
 label kanepe:
     # DESIGN.md §6.1'deki örnek: objenin kalıcı durumu (room.*).

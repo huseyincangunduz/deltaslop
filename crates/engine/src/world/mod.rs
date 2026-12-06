@@ -47,6 +47,18 @@ pub enum WorldEvent {
     },
     /// A scripted `move` finished.
     MoveDone(ThreadId),
+    /// The player used a `save_point` object that has no `on_interact`:
+    /// open the save menu.
+    SavePoint,
+}
+
+/// Where the party appears when the world is created.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StartAt {
+    /// On a `spawn` object (new game).
+    Spawn(String),
+    /// On a tile, looking in a direction (loaded save).
+    Tile((i32, i32), Dir),
 }
 
 /// A party member on the map. `Explore::members[i]` stands in
@@ -108,15 +120,22 @@ pub struct Explore {
 }
 
 impl Explore {
-    pub fn new(game_dir: &Path, config: &GameConfig, state: &mut GameState) -> Self {
-        let room = load_room(game_dir, &config.start_room, config.tile_size).unwrap_or_else(|| {
-            Room::empty(
-                &config.start_room,
-                FALLBACK_ROOM_SIZE.0,
-                FALLBACK_ROOM_SIZE.1,
-                config.tile_size,
-            )
-        });
+    /// Opens `state.current_room` and places the party at `start`.
+    pub fn new(
+        game_dir: &Path,
+        config: &GameConfig,
+        state: &mut GameState,
+        start: StartAt,
+    ) -> Self {
+        let room =
+            load_room(game_dir, &state.current_room, config.tile_size).unwrap_or_else(|| {
+                Room::empty(
+                    &state.current_room,
+                    FALLBACK_ROOM_SIZE.0,
+                    FALLBACK_ROOM_SIZE.1,
+                    config.tile_size,
+                )
+            });
         let mut explore = Self {
             game_dir: game_dir.to_path_buf(),
             timing: StepTiming {
@@ -142,8 +161,32 @@ impl Explore {
             events: Vec::new(),
         };
         explore.sync_party(state);
-        explore.enter_room(room, &config.start_spawn);
+        explore.enter_room(room, start);
+        explore.write_position(state);
         explore
+    }
+
+    /// Copies the room and the leader's tile and facing into the state, so
+    /// a save made now puts the party back here.
+    pub fn write_position(&self, state: &mut GameState) {
+        let leader = self.movers.leader();
+        state.current_room = self.room.id.clone();
+        state.player_tile = leader.tile;
+        state.facing = leader.facing;
+    }
+
+    /// No door fade, no step in progress and no scripted walk: a safe
+    /// moment to open the menu.
+    pub fn is_idle(&self) -> bool {
+        self.transition.is_none() && !self.movers.leader().is_moving() && self.walks.is_empty()
+    }
+
+    /// The room's `save_allowed` property (missing = allowed).
+    pub fn room_save_allowed(&self) -> bool {
+        !matches!(
+            self.room.properties.get("save_allowed"),
+            Some(data::room::PropValue::Bool(false))
+        )
     }
 
     // ---- Party ----
@@ -164,8 +207,10 @@ impl Explore {
     fn sync_party(&mut self, state: &mut GameState) {
         for id in state.party.clone() {
             if !state.members.contains_key(&id) {
-                let outfit = self.def(&id).outfit.clone();
-                state.member_mut(&id).outfit = outfit;
+                // A character without a file (new games create members for
+                // every character file): start from the fallback definition.
+                let member = data::MemberState::from_def(self.def(&id));
+                state.members.insert(id.clone(), member);
             }
         }
         let wanted: Vec<(String, String)> = state
@@ -203,15 +248,18 @@ impl Explore {
 
     // ---- Rooms ----
 
-    /// Switches to `room` and places the party on `spawn`.
-    fn enter_room(&mut self, room: Room, spawn: &str) {
-        let (tile, facing) = room.spawn(spawn).unwrap_or_else(|| {
-            log::warn!(
-                "oda '{}': spawn '{spawn}' bulunamadı, (0,0) kullanılıyor / spawn not found, using (0,0)",
-                room.id
-            );
-            ((0, 0), Dir::Down)
-        });
+    /// Switches to `room` and places the party.
+    fn enter_room(&mut self, room: Room, start: StartAt) {
+        let (tile, facing) = match start {
+            StartAt::Tile(tile, facing) => (tile, facing),
+            StartAt::Spawn(spawn) => room.spawn(&spawn).unwrap_or_else(|| {
+                log::warn!(
+                    "oda '{}': spawn '{spawn}' bulunamadı, (0,0) kullanılıyor / spawn not found, using (0,0)",
+                    room.id
+                );
+                ((0, 0), Dir::Down)
+            }),
+        };
         self.movers.teleport(tile, facing);
         // Walks of the old room's actors can never finish; release their scripts.
         for w in self.walks.drain(..) {
@@ -282,7 +330,7 @@ impl Explore {
     /// the party stays where it is.
     pub fn teleport(&mut self, room: &str, spawn: &str) {
         match load_room(&self.game_dir, room, self.expected_tile_size) {
-            Some(r) => self.enter_room(r, spawn),
+            Some(r) => self.enter_room(r, StartAt::Spawn(spawn.to_string())),
             None => log::warn!("teleport: oda '{room}' yüklenemedi / room could not be loaded"),
         }
     }
@@ -579,6 +627,11 @@ impl Explore {
         let Some(o) = target else {
             return;
         };
+        // A save point without its own script opens the save menu directly.
+        if o.kind == ObjectKind::SavePoint && o.prop("on_interact").is_none() {
+            self.events.push(WorldEvent::SavePoint);
+            return;
+        }
         if let Some(npc) = self.npcs.get_mut(&o.id) {
             if !npc.mover.is_moving() {
                 npc.mover.facing = script_walk::opposite(facing);
@@ -592,7 +645,7 @@ impl Explore {
     fn find_interactable(&self, x: i32, y: i32) -> Option<RoomObject> {
         self.active_objects_at(x, y)
             .into_iter()
-            .find(|o| o.prop("on_interact").is_some())
+            .find(|o| o.prop("on_interact").is_some() || o.kind == ObjectKind::SavePoint)
             .cloned()
     }
 

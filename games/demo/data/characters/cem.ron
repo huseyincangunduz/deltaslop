@@ -2,4 +2,6 @@
     name_key: "char_cem",
     sprite: "cem",
     outfit: "default",
+    max_hp: 18,
+    max_mp: 16,
 )

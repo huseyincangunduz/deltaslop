@@ -46,3 +46,19 @@ Tasarımı netleştiren küçük kararlar. Her satır: tarih — karar — kısa
 - 2026-12-06 — `GameState` (data crate) M3'te bellekte; parti sırası artık buradan okunur. F2 `state.party`'yi döndürür ve `allow_leader_switch`'e uyar.
 - 2026-12-06 — Animasyonlu portreler (§5.3 `.sprite.ron`) henüz yok; düz PNG portre + `neutral.png` yedeği var.
 - 2026-12-06 — Demo placeholder art generator scripts live in `tools/assets/` (Python + Pillow); they are not part of the engine.
+- 2026-12-06 — (M4, kullanıcı kararı) Açılışta basit başlık ekranı: Devam Et (en yeni kayıt) / Yeni Oyun / Yükle / Çıkış. Devam ve Yükle yalnızca okunabilir bir kayıt varsa görünür.
+- 2026-12-06 — (M4, kullanıcı kararı) Oyun içi menü (C/Esc): Eşyalar (yalnızca liste, kullanma yok), para + süre + parti HP/MP/Lv paneli, Kaydet, Yükle, Başlığa Dön. Parti/ayarlar ekranı sonra.
+- 2026-12-06 — (M4, kullanıcı kararı) `save_point` objesi: `on_interact` yoksa Z doğrudan kayıt menüsünü açar; varsa script çalışır ve script içindeki `save_point` komutu menü kapanana kadar bekler. Kayıt noktasında kayıt yapılınca menü kendiliğinden kapanır.
+- 2026-12-06 — (M4, kullanıcı kararı) Üye statları (hp, max_hp, mp, max_mp, level, exp) `GlobalState`'te; başlangıç `max_hp`/`max_mp` karakter `.ron`'undan (varsayılan 20/10), level 1. `heal` çalışır; `give exp` exp ekler ama seviye atlamaz (formül §12'de açık soru). Script'te ayrıca `party.<kar>.down`.
+- 2026-12-06 — Yeni oyunda `data/characters/*.ron`'daki her karakter için üye durumu oluşturulur (partide olmasa da `party.deniz.hp` okunabilir). Dosyası olmayan karakter ilk kullanımda varsayılanları alır.
+- 2026-12-06 — `give exp <n>` (kişisiz): düşmemiş parti üyelerine eşit; bölmeden artan puanlar parti sırasıyla birer birer dağıtılır. Herkes düşmüşse verilmez + uyarı. `give exp <n> <kar>` düşmüş olsa da verir.
+- 2026-12-06 — Kayıt kuralları: `disabled` her kaydı engeller (kayıt noktası ve `autosave` dahil). `points_only` menü kaydını engeller. Odanın `save_allowed: false` property'si yalnızca menüden kaydı engeller; o odadaki kayıt noktası çalışır.
+- 2026-12-06 — `game.ron`'a `id` (kayıt klasörü adı; boşsa oyun klasörünün adı), `version`, `save_mode` (`anywhere|points_only|disabled`), `save_slots` (varsayılan 3), `currency` eklendi.
+- 2026-12-06 — Kayıt klasörü: `<kullanıcı veri klasörü>/deltaslop/<id>/saves` (Linux: `~/.local/share/...`); dosyalar `slot1.sav` ... + `auto.sav`. Bulunamazsa `<oyun>/saves`. Açılışta loglanır.
+- 2026-12-06 — Kayıt formatı: `"DSAV"` + `save_format: u32` (LE) + postcard gövde (`SaveFile { game_version, saved_at, state }`). Yazma geçici dosya + rename ile (yarım kalan yazma eski kaydı bozmaz). Debug derlemede yanına `.ron` kopyası yazılır, hiç okunmaz.
+- 2026-12-06 — Kayıttan yüklemede oyun yeniden kurulur: oda o kareye/yöne açılır, odanın `on_load` ve ambiyans scriptleri her oda girişindeki gibi çalışır; kayıt anında çalışan script devam etmez. Takipçiler liderin karesinde başlar.
+- 2026-12-06 — `autosave` ambiyans kanalında da çalışır (oyuncuyu bekletmez). Script ortasında alınan kayıt o anki durumu yazar.
+- 2026-12-06 — Menü açıkken dünya, scriptler ve ambiyans durur; oyun süresi (`play_time`) menüde de sayar, başlık ekranında saymaz.
+- 2026-12-06 — Mod yığını: menüler artık gerçek bir ekran yığını (`MenuStack`); Explore/diyalog/kararma hâlâ `Game` içinde sabit öncelikli. Başlık ↔ oyun geçişi `engine::run` içinde `Scene` ile.
+- 2026-12-06 — Motor arayüz metinleri (Kaydet, Eşyalar...) M5'e kadar `engine/src/ui.rs` içinde tek tabloda; `tr*` dillerinde Türkçe, diğerlerinde İngilizce. M5'te `lang/<dil>/ui.ron`'a taşınacak. Eşya ve oda adları da M5'e kadar id'den türetilir.
+- 2026-12-06 — Para gösterimi: birimler büyükten küçüğe, sıfır olanlar yazılmaz; cüzdan boşsa "0 <en küçük birim>". Birim tanımlı değilse düz sayı. Demo tek birimli (`altın`).

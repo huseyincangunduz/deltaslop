@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::DataError;
+use crate::{DataError, SavePolicy};
 
 /// File name of the game settings file inside a game folder.
 pub const GAME_CONFIG_FILE: &str = "game.ron";
@@ -19,6 +19,10 @@ pub const GAME_CONFIG_FILE: &str = "game.ron";
 pub struct GameConfig {
     /// Window title.
     pub title: String,
+    /// Name of the game's save folder. Empty → the game folder's name.
+    pub id: String,
+    /// Game version, written into save files.
+    pub version: String,
     /// Locale the story scripts are written in, e.g. `tr-tr`.
     pub source_lang: String,
     /// Size of one world grid tile in pixels.
@@ -44,12 +48,54 @@ pub struct GameConfig {
     pub run_step_time: f32,
     /// Presses shorter than this (seconds) only turn the character.
     pub tap_threshold: f32,
+    /// Save policy at the start of a new game (`anywhere`, `points_only`,
+    /// `disabled`); scripts change it with `save_mode`.
+    pub save_mode: SavePolicy,
+    /// Number of manual save slots (the autosave slot comes on top).
+    pub save_slots: u32,
+    /// Money units, any order (DESIGN.md §3). Empty → plain numbers.
+    pub currency: Vec<Currency>,
+}
+
+/// One money unit: `value` is how many of the smallest unit it is worth.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Currency {
+    pub id: String,
+    pub value: u64,
+}
+
+/// Splits a wallet into units, largest first, e.g. 1234 with
+/// altın=100, gümüş=10, bakır=1 → `[(altın, 12), (gümüş, 3), (bakır, 4)]`.
+/// Units with a count of zero are left out, unless the wallet is empty:
+/// then it is one entry with the smallest unit and 0. Units worth 0 are
+/// ignored. Without units the result is empty: show the plain number.
+pub fn split_money(wallet: u64, currency: &[Currency]) -> Vec<(String, u64)> {
+    let mut units: Vec<&Currency> = currency.iter().filter(|c| c.value > 0).collect();
+    // `Reverse` flips the ordering of the key, so this sorts largest first.
+    units.sort_by_key(|c| std::cmp::Reverse(c.value));
+    let mut left = wallet;
+    let mut out = Vec::new();
+    for unit in &units {
+        let n = left / unit.value;
+        left %= unit.value;
+        if n > 0 {
+            out.push((unit.id.clone(), n));
+        }
+    }
+    if out.is_empty() {
+        if let Some(smallest) = units.last() {
+            out.push((smallest.id.clone(), 0));
+        }
+    }
+    out
 }
 
 impl Default for GameConfig {
     fn default() -> Self {
         Self {
             title: "deltaslop".to_string(),
+            id: String::new(),
+            version: "0.0.0".to_string(),
             source_lang: "tr-tr".to_string(),
             tile_size: 32,
             start_room: "start".to_string(),
@@ -64,6 +110,9 @@ impl Default for GameConfig {
             walk_step_time: 0.2,
             run_step_time: 0.1,
             tap_threshold: 0.08,
+            save_mode: SavePolicy::Anywhere,
+            save_slots: 3,
+            currency: Vec::new(),
         }
     }
 }
@@ -142,6 +191,29 @@ mod tests {
             other => panic!("unexpected error: {other:?}"),
         }
         assert!(err.to_string().starts_with("game.ron:3:"));
+    }
+
+    #[test]
+    fn save_settings_and_currency() {
+        let cfg = GameConfig::from_ron_str(
+            r#"(save_mode: points_only, save_slots: 5,
+                currency: [(id: "bakir", value: 1), (id: "altin", value: 100), (id: "gumus", value: 10)])"#,
+            p(),
+        )
+        .unwrap();
+        assert_eq!(cfg.save_mode, SavePolicy::PointsOnly);
+        assert_eq!(cfg.save_slots, 5);
+        let s = |v| {
+            split_money(v, &cfg.currency)
+                .into_iter()
+                .map(|(id, n)| format!("{n} {id}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(s(1234), "12 altin 3 gumus 4 bakir");
+        assert_eq!(s(1004), "10 altin 4 bakir");
+        assert_eq!(s(0), "0 bakir");
+        assert!(split_money(5, &[]).is_empty());
     }
 
     #[test]

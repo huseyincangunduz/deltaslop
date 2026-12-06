@@ -1,9 +1,15 @@
 //! Global game state (DESIGN.md §3): the only thing scripts can read and
-//! write. M3 keeps it in memory; M4 adds saving and loading.
+//! write, and everything a save file holds (see `save.rs`).
+//!
+//! Every field here is part of the save format: adding, removing or
+//! reordering one changes what postcard writes, so it needs a new
+//! `save::SAVE_FORMAT` and a migration (DESIGN.md §8).
 
 use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
+
+use crate::{CharacterDef, Dir, GameConfig};
 
 /// A script value. `Nil` is what an unset variable reads as: it behaves as
 /// `false`, `0` and `""`, so new variables never break old saves.
@@ -52,18 +58,67 @@ impl std::fmt::Display for Value {
     }
 }
 
-/// Per-character state. Stats (hp, level...) arrive with M4.
+/// Per-character state.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MemberState {
     pub emotion: String,
     pub outfit: String,
+    /// A member with `hp < 1` is down (DESIGN.md §3).
+    pub hp: i32,
+    pub max_hp: i32,
+    pub mp: i32,
+    pub max_mp: i32,
+    pub level: u32,
+    pub exp: u64,
+}
+
+impl MemberState {
+    /// Starting state from the character file: full HP/MP, level 1.
+    pub fn from_def(def: &CharacterDef) -> Self {
+        Self {
+            emotion: "neutral".to_string(),
+            outfit: def.outfit.clone(),
+            hp: def.max_hp,
+            max_hp: def.max_hp,
+            mp: def.max_mp,
+            max_mp: def.max_mp,
+            level: 1,
+            exp: 0,
+        }
+    }
+
+    pub fn is_down(&self) -> bool {
+        self.hp < 1
+    }
 }
 
 impl Default for MemberState {
     fn default() -> Self {
-        Self {
-            emotion: "neutral".to_string(),
-            outfit: "default".to_string(),
+        Self::from_def(&CharacterDef::default())
+    }
+}
+
+/// When the player may save (DESIGN.md §8). In `game.ron` and scripts it is
+/// written `anywhere`, `points_only` or `disabled`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavePolicy {
+    /// From the menu at any time (unless the room has `save_allowed: false`).
+    #[default]
+    Anywhere,
+    /// Only at `save_point` objects.
+    PointsOnly,
+    /// Not at all.
+    Disabled,
+}
+
+impl SavePolicy {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "anywhere" => Some(Self::Anywhere),
+            "points_only" => Some(Self::PointsOnly),
+            "disabled" => Some(Self::Disabled),
+            _ => None,
         }
     }
 }
@@ -84,9 +139,40 @@ pub struct GameState {
     pub room_state: HashMap<String, HashMap<String, HashMap<String, Value>>>,
     /// Active locale, e.g. `tr-tr`.
     pub lang: String,
+    /// Room the party is in.
+    pub current_room: String,
+    /// Tile the leader stands on, and where they look.
+    pub player_tile: (i32, i32),
+    pub facing: Dir,
+    pub save_policy: SavePolicy,
+    /// Seconds played, menus included.
+    pub play_time: f64,
 }
 
 impl GameState {
+    /// State at the start of a new game. `characters` are the game's
+    /// character files; members without a file get default stats when they
+    /// are first used.
+    pub fn new_game(config: &GameConfig, characters: &[CharacterDef]) -> Self {
+        let party = if config.party.is_empty() {
+            log::warn!("game.ron: 'party' boş / party is empty, using a placeholder");
+            vec!["player".to_string()]
+        } else {
+            config.party.clone()
+        };
+        Self {
+            party,
+            members: characters
+                .iter()
+                .map(|def| (def.id.clone(), MemberState::from_def(def)))
+                .collect(),
+            lang: config.source_lang.clone(),
+            current_room: config.start_room.clone(),
+            save_policy: config.save_mode,
+            ..Default::default()
+        }
+    }
+
     pub fn leader(&self) -> Option<&str> {
         self.party.first().map(String::as_str)
     }
@@ -154,6 +240,58 @@ impl GameState {
         taken
     }
 
+    /// Full HP and MP for one member (a down member gets up too).
+    /// Returns false if the character is unknown.
+    pub fn heal(&mut self, id: &str) -> bool {
+        match self.members.get_mut(id) {
+            Some(m) => {
+                m.hp = m.max_hp;
+                m.mp = m.max_mp;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// `heal party`: every party member.
+    pub fn heal_party(&mut self) {
+        for id in self.party.clone() {
+            self.member_mut(&id);
+            self.heal(&id);
+        }
+    }
+
+    /// `give exp <n> [who]` (DESIGN.md §3). With `who`, only that member
+    /// gets it. Without, it is split evenly between party members who are
+    /// not down; the remainder goes one point each in party order.
+    /// Returns who received how much (empty if nobody could).
+    pub fn give_exp(&mut self, amount: u64, who: Option<&str>) -> Vec<(String, u64)> {
+        let receivers: Vec<String> = match who {
+            Some(id) => vec![id.to_string()],
+            None => self
+                .party
+                .iter()
+                .filter(|id| self.members.get(*id).is_none_or(|m| !m.is_down()))
+                .cloned()
+                .collect(),
+        };
+        if receivers.is_empty() {
+            return Vec::new();
+        }
+        let n = receivers.len() as u64;
+        let (share, rest) = (amount / n, amount % n);
+        receivers
+            .into_iter()
+            .enumerate()
+            .map(|(i, id)| {
+                let got = share + u64::from((i as u64) < rest);
+                let m = self.member_mut(&id);
+                m.exp = m.exp.saturating_add(got);
+                (id, got)
+            })
+            .collect()
+    }
+
     pub fn room_value(&self, room: &str, object: &str, field: &str) -> Value {
         self.room_state
             .get(room)
@@ -215,6 +353,66 @@ mod tests {
         assert_eq!(s.room_value("ev", "kanepe", "picked"), Value::Nil);
         s.set_room_value("ev", "kanepe", "picked", Value::Bool(true));
         assert_eq!(s.room_value("ev", "kanepe", "picked"), Value::Bool(true));
+    }
+
+    #[test]
+    fn heal_restores_hp_and_mp() {
+        let mut s = party(&["a", "b"]);
+        s.member_mut("a").hp = 0;
+        s.member_mut("b").mp = 1;
+        s.heal_party();
+        assert_eq!(s.members["a"].hp, s.members["a"].max_hp);
+        assert_eq!(s.members["b"].mp, s.members["b"].max_mp);
+        assert!(!s.heal("nobody"));
+    }
+
+    #[test]
+    fn exp_is_split_between_members_not_down() {
+        let mut s = party(&["a", "b", "c"]);
+        s.member_mut("c").hp = 0;
+        let got = s.give_exp(11, None);
+        assert_eq!(got, [("a".to_string(), 6), ("b".to_string(), 5)]);
+        assert_eq!(s.members["c"].exp, 0);
+        // A named member gets everything, even when down.
+        s.give_exp(4, Some("c"));
+        assert_eq!(s.members["c"].exp, 4);
+        // Nobody standing: nothing given.
+        for id in ["a", "b"] {
+            s.member_mut(id).hp = 0;
+        }
+        assert!(s.give_exp(10, None).is_empty());
+    }
+
+    #[test]
+    fn new_game_uses_config_and_character_files() {
+        let config = GameConfig {
+            party: vec!["ada".into()],
+            start_room: "bahce".into(),
+            save_mode: SavePolicy::PointsOnly,
+            ..Default::default()
+        };
+        let ada = CharacterDef {
+            id: "ada".into(),
+            outfit: "pajama".into(),
+            max_hp: 33,
+            ..Default::default()
+        };
+        let s = GameState::new_game(&config, &[ada]);
+        assert_eq!(s.leader(), Some("ada"));
+        assert_eq!(s.current_room, "bahce");
+        assert_eq!(s.save_policy, SavePolicy::PointsOnly);
+        let m = &s.members["ada"];
+        assert_eq!((m.hp, m.max_hp, m.level), (33, 33, 1));
+        assert_eq!(m.outfit, "pajama");
+    }
+
+    #[test]
+    fn save_policy_names() {
+        assert_eq!(
+            SavePolicy::parse("points_only"),
+            Some(SavePolicy::PointsOnly)
+        );
+        assert_eq!(SavePolicy::parse("never"), None);
     }
 
     #[test]

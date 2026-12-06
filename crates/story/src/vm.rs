@@ -15,7 +15,7 @@
 
 use std::collections::VecDeque;
 
-use data::{Dir, GameState, Value};
+use data::{Dir, GameState, SavePolicy, Value};
 
 use crate::ast::*;
 use crate::eval::{eval, ObjectRef, Scope};
@@ -65,6 +65,11 @@ pub enum Command {
         secs: f32,
     },
     LockInput(bool),
+    /// `save_point`: open the save slot menu. Waits for [`Reply::Done`]
+    /// when the menu is closed.
+    SaveMenu,
+    /// `autosave`: write the autosave slot now (if saving is not disabled).
+    Autosave,
     /// The main-channel script ended: close the dialogue box, clear portraits.
     MainFinished,
 }
@@ -73,7 +78,11 @@ impl Command {
     fn waits(&self) -> bool {
         matches!(
             self,
-            Command::Say { .. } | Command::Menu(_) | Command::Move { .. } | Command::Fade { .. }
+            Command::Say { .. }
+                | Command::Menu(_)
+                | Command::Move { .. }
+                | Command::Fade { .. }
+                | Command::SaveMenu
         )
     }
 }
@@ -585,7 +594,14 @@ impl Exec<'_> {
                 }
             }
             StmtKind::Outfit { who, outfit } => self.state.member_mut(who).outfit = outfit.clone(),
-            StmtKind::Heal(_) => self.not_yet(stmt, "heal", "M4"),
+            StmtKind::Heal(who) => {
+                if who == "party" {
+                    self.state.heal_party();
+                } else {
+                    self.state.member_mut(who);
+                    self.state.heal(who);
+                }
+            }
 
             // ---- Items / money ----
             StmtKind::GiveItem { id, count } => self.state.give_item(id, *count),
@@ -608,7 +624,14 @@ impl Exec<'_> {
                     );
                 }
             }
-            StmtKind::GiveExp { .. } => self.not_yet(stmt, "give exp", "M4"),
+            StmtKind::GiveExp { amount, who } => {
+                if self.state.give_exp(*amount, who.as_deref()).is_empty() {
+                    self.warn(
+                        stmt,
+                        "EXP alacak kimse yok (herkes düşmüş) / nobody can receive EXP (everyone is down)",
+                    );
+                }
+            }
 
             // ---- Ambient ----
             StmtKind::Ambient { start, label } => {
@@ -620,14 +643,21 @@ impl Exec<'_> {
                 }
             }
 
-            // ---- Later milestones ----
-            StmtKind::SavePoint | StmtKind::SaveMode(_) | StmtKind::Autosave => {
-                if ambient && stmt.kind == StmtKind::SavePoint {
+            // ---- Saving ----
+            StmtKind::SavePoint => {
+                if ambient {
                     self.warn(stmt, &forbidden("save_point"));
-                } else {
-                    self.not_yet(stmt, "kayıt / save", "M4");
+                    return Ok(());
                 }
+                self.emit(t, Command::SaveMenu);
             }
+            StmtKind::SaveMode(mode) => match SavePolicy::parse(mode) {
+                Some(policy) => self.state.save_policy = policy,
+                None => unreachable!("parser only allows known save modes"),
+            },
+            StmtKind::Autosave => self.emit(t, Command::Autosave),
+
+            // ---- Later milestones ----
             StmtKind::Music(id) => log::info!("music {id} (ses henüz yok / no audio yet)"),
             StmtKind::Sfx(id) => log::info!("sfx {id} (ses henüz yok / no audio yet)"),
             StmtKind::StopMusic(_) => log::info!("stop music (ses henüz yok / no audio yet)"),

@@ -11,7 +11,7 @@
  "tilewidth": 32,
  "tileheight": 32,
  "nextlayerid": 6,
- "nextobjectid": 11,
+ "nextobjectid": 12,
  "tilesets": [
   {
    "firstgid": 1,
@@ -2305,6 +2305,44 @@
        "name": "on_interact",
        "type": "string",
        "value": "sandik"
+      }
+     ]
+    },
+    {
+     "id": 11,
+     "name": "kayit_isigi",
+     "type": "",
+     "x": 448,
+     "y": 320,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "kayit_isigi"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "save_point"
+      },
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "kayit-default"
+      },
+      {
+       "name": "solid",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "on_interact",
+       "type": "string",
+       "value": "kayit_noktasi"
       }
      ]
     }

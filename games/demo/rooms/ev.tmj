@@ -11,7 +11,7 @@
  "tilewidth": 32,
  "tileheight": 32,
  "nextlayerid": 6,
- "nextobjectid": 7,
+ "nextobjectid": 8,
  "tilesets": [
   {
    "firstgid": 1,
@@ -710,6 +710,39 @@
        "value": "anahtar"
       }
      ]
+    },
+    {
+     "id": 7,
+     "name": "kayit_yildizi",
+     "type": "",
+     "x": 320,
+     "y": 128,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "kayit_yildizi"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "save_point"
+      },
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "kayit-default"
+      },
+      {
+       "name": "solid",
+       "type": "bool",
+       "value": true
+      }
+     ]
     }
    ]
   }
@@ -719,6 +752,11 @@
    "name": "on_load",
    "type": "string",
    "value": "ev_giris"
+  },
+  {
+   "name": "save_allowed",
+   "type": "bool",
+   "value": false
   }
  ]
 }

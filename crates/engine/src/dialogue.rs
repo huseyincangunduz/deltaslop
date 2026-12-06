@@ -10,13 +10,11 @@ use crate::assets::TextureCache;
 use crate::input::{Action, InputState};
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
 use crate::text::{layout, Layout, Typewriter};
+use crate::ui::{draw_panel, Painter, FONT_SIZE, LINE_H, PAD};
 
 const MARGIN: f32 = 16.0;
-const PAD: f32 = 12.0;
 const BOX_H: f32 = 124.0;
 const PORTRAIT: f32 = 96.0;
-const FONT_SIZE: u16 = 18;
-const LINE_H: f32 = 24.0;
 const MAX_LINES: usize = 4;
 
 fn box_rect() -> Rect {
@@ -46,7 +44,7 @@ struct Menu {
 pub struct DialogueBox {
     portraits_dir: PathBuf,
     textures: TextureCache,
-    font: Option<Font>,
+    painter: Painter,
     text_speed: f32,
     said: Option<Said>,
     /// The line was answered; hide it unless another line or a menu comes
@@ -59,11 +57,11 @@ pub struct DialogueBox {
 }
 
 impl DialogueBox {
-    pub fn new(game_dir: &Path, font: Option<Font>, text_speed: f32) -> Self {
+    pub fn new(game_dir: &Path, painter: Painter, text_speed: f32) -> Self {
         Self {
             portraits_dir: game_dir.join("assets").join("portraits"),
             textures: TextureCache::default(),
-            font,
+            painter,
             text_speed,
             said: None,
             stale: false,
@@ -98,7 +96,7 @@ impl DialogueBox {
             0.0
         };
         let width = box_rect().w - 2.0 * PAD - text_x;
-        let font = self.font.as_ref();
+        let font = self.painter.font();
         let advance =
             |c: char| measure_text(c.encode_utf8(&mut [0; 4]), font, FONT_SIZE, 1.0).width;
         let layout = layout(text, width, &advance);
@@ -223,17 +221,7 @@ impl DialogueBox {
     }
 
     fn text(&self, s: &str, x: f32, y: f32, color: Color) {
-        draw_text_ex(
-            s,
-            x,
-            y,
-            TextParams {
-                font: self.font.as_ref(),
-                font_size: FONT_SIZE,
-                color,
-                ..Default::default()
-            },
-        );
+        self.painter.text(s, x, y, color);
     }
 
     fn draw_glyphs(&self, said: &Said, x0: f32, y0: f32) {
@@ -264,18 +252,17 @@ impl DialogueBox {
     }
 
     fn draw_name_tag(&self, name: &str, r: Rect) {
-        let w = measure_text(name, self.font.as_ref(), FONT_SIZE, 1.0).width + 2.0 * PAD;
+        let w = self.painter.width(name) + 2.0 * PAD;
         let tag = Rect::new(r.x, r.y - 30.0, w, 28.0);
         draw_panel(tag);
         self.text(name, tag.x + PAD, tag.y + 20.0, YELLOW);
     }
 
     fn draw_menu(&self, menu: &Menu) {
-        let font = self.font.as_ref();
         let widest = menu
             .choices
             .iter()
-            .map(|c| measure_text(c, font, FONT_SIZE, 1.0).width)
+            .map(|c| self.painter.width(c))
             .fold(0.0, f32::max);
         let w = widest + 2.0 * PAD + 16.0;
         let h = menu.choices.len() as f32 * LINE_H + 2.0 * PAD - 4.0;
@@ -306,11 +293,6 @@ impl DialogueBox {
             );
         }
     }
-}
-
-fn draw_panel(r: Rect) {
-    draw_rectangle(r.x, r.y, r.w, r.h, Color::new(0.05, 0.05, 0.08, 0.97));
-    draw_rectangle_lines(r.x, r.y, r.w, r.h, 2.0, WHITE);
 }
 
 /// Draws a texture scaled to fit a `size`×`size` square, keeping its shape.

@@ -33,6 +33,8 @@ label deniz_konus:
             call deniz_halini_anlat
         "Partiyi düzenleyelim":
             jump parti_duzeni
+        "Kayıt kuralları":
+            call kayit_kurallari
         "Para ne durumda?":
             if money >= 250:
                 deniz "{var:money} altının var. Zengin oldun!"
@@ -53,6 +55,21 @@ label deniz_konus:
             hide deniz
             end
     deniz "Başka bir şey olursa buradayım."
+
+label kayit_kurallari:
+    # save_mode: menüden kayıt serbest / yalnızca kayıt noktalarında / kapalı.
+    deniz "Kayıt kurallarını ben belirliyorum. Bugün nasıl olsun?"
+    menu:
+        "Her yerde kaydedilebilsin":
+            save_mode anywhere
+            deniz "Tamam, menüden istediğin an kaydedebilirsin."
+        "Yalnızca kayıt noktalarında":
+            save_mode points_only
+            deniz "Kayıt için parlayan yıldızları bul."
+        "Hiç kaydedilmesin":
+            save_mode disabled
+            deniz "Artık hiçbir yerde kaydedemezsin. Cesursun!"
+    return
 
 label deniz_halini_anlat:
     if party.deniz.emotion == "happy":
@@ -141,6 +158,18 @@ label sandik:
         set room.picked = true
         give item elma 3
         narrator "Sandıktan {var:item.count(\"elma\")} elma çıktı!"
+        # EXP düşmemiş üyelere eşit bölünür (kalan parti sırasına göre dağılır).
+        give exp 10
+        narrator "Parti 10 EXP kazandı. Ada'nın EXP'si: {var:party.ada.exp}."
+
+label kayit_noktasi:
+    # save_point objesi kendi script'iyle: önce iyileştir, sonra kayıt menüsü.
+    if party.ada.hp < party.ada.max_hp:
+        narrator "Işık yaralarını sarıyor."
+    heal party
+    narrator "Parlayan ışığa dokundun. İçin rahatladı."
+    save_point
+    narrator "Yoluna devam et."
 
 label gelecek:
     # Sonraki kilometre taşlarının komutları: parse edilir, şimdilik
@@ -149,11 +178,6 @@ label gelecek:
     music gizem
     stop music 1.0
     camera shake
-    heal party
-    give exp 10
-    save_point
-    save_mode anywhere
-    autosave
     emit tabela_okundu
     novel:
         bg orman

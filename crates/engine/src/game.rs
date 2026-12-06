@@ -2,6 +2,7 @@
 //! and routes script commands to whoever carries them out.
 //!
 //! Order inside one frame:
+//! 0. if the menu is open, only the menu runs (the world is paused);
 //! 1. the dialogue box takes input and may answer a waiting script;
 //! 2. the world updates (player control only when nothing else has it);
 //! 3. the screen fade advances;
@@ -9,15 +10,24 @@
 
 use std::path::{Path, PathBuf};
 
-use data::{GameConfig, GameState};
+use data::{CharacterDef, GameConfig, GameState, SaveFile, SavePolicy, SaveStore, Slot};
 use macroquad::prelude::*;
 use story::ast::ShowKind;
 use story::{Command, Reply, ThreadId, Vm};
 
 use crate::dialogue::DialogueBox;
 use crate::input::{Action, InputState};
+use crate::menu::{MenuAction, MenuCtx, MenuStack};
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
-use crate::world::{Explore, WorldEvent};
+use crate::ui::{display_name, Painter};
+use crate::world::{Explore, StartAt, WorldEvent};
+
+/// Asks the main loop to leave this game.
+pub enum GameExit {
+    /// Replace the running game with a loaded save.
+    Load(Box<SaveFile>),
+    ToTitle,
+}
 
 /// Script-controlled black overlay (`fade out` / `fade in`).
 #[derive(Default)]
@@ -37,7 +47,11 @@ struct FadeAnim {
 pub struct Game {
     game_dir: PathBuf,
     config: GameConfig,
+    store: SaveStore,
+    painter: Painter,
     state: GameState,
+    /// Open menu (pause menu or save point); the world waits meanwhile.
+    menu: Option<MenuStack>,
     vm: Vm,
     explore: Explore,
     dialogue: DialogueBox,
@@ -47,28 +61,60 @@ pub struct Game {
 }
 
 impl Game {
-    pub fn new(game_dir: &Path, config: GameConfig) -> Self {
-        let mut state = GameState {
-            party: if config.party.is_empty() {
-                log::warn!("game.ron: 'party' boş / party is empty, using a placeholder");
-                vec!["player".to_string()]
-            } else {
-                config.party.clone()
-            },
-            lang: config.source_lang.clone(),
-            ..Default::default()
-        };
+    /// A new game: starting party and room from `game.ron`.
+    pub fn new_game(
+        game_dir: &Path,
+        config: GameConfig,
+        store: SaveStore,
+        painter: Painter,
+    ) -> Self {
+        let state = GameState::new_game(&config, &CharacterDef::load_all(game_dir));
+        let start = StartAt::Spawn(config.start_spawn.clone());
+        Self::new(game_dir, config, store, painter, state, start)
+    }
+
+    /// Continues from a save. The room's `on_load` and ambient scripts run
+    /// as on any room entry; scripts that were running at save time do not
+    /// resume.
+    pub fn from_save(
+        game_dir: &Path,
+        config: GameConfig,
+        store: SaveStore,
+        painter: Painter,
+        file: SaveFile,
+    ) -> Self {
+        if file.game_version != config.version {
+            log::info!(
+                "kayıt oyunun {} sürümüyle yapılmış, şu an {} / save made with game version {}, now {}",
+                file.game_version,
+                config.version,
+                file.game_version,
+                config.version
+            );
+        }
+        let state = file.state;
+        let start = StartAt::Tile(state.player_tile, state.facing);
+        Self::new(game_dir, config, store, painter, state, start)
+    }
+
+    fn new(
+        game_dir: &Path,
+        config: GameConfig,
+        store: SaveStore,
+        painter: Painter,
+        mut state: GameState,
+        start: StartAt,
+    ) -> Self {
         let vm = Vm::new(load_scripts(game_dir), config.emotions.clone());
-        let explore = Explore::new(game_dir, &config, &mut state);
-        let dialogue = DialogueBox::new(
-            game_dir,
-            load_font(game_dir, &config.font),
-            config.text_speed,
-        );
+        let explore = Explore::new(game_dir, &config, &mut state, start);
+        let dialogue = DialogueBox::new(game_dir, painter.clone(), config.text_speed);
         let mut game = Self {
             game_dir: game_dir.to_path_buf(),
             config,
+            store,
+            painter,
             state,
+            menu: None,
             vm,
             explore,
             dialogue,
@@ -97,10 +143,17 @@ impl Game {
         }
     }
 
-    pub fn update(&mut self, input: &InputState, dt: f32) {
+    /// One frame. Returns `Some` when the game should be left.
+    pub fn update(&mut self, input: &InputState, dt: f32) -> Option<GameExit> {
+        self.state.play_time += f64::from(dt);
         if input.pressed(Action::DebugOverlay) {
             self.show_debug = !self.show_debug;
         }
+
+        if self.menu.is_some() {
+            return self.update_menu(input);
+        }
+
         if input.pressed(Action::Reload) {
             self.reload();
         }
@@ -117,6 +170,7 @@ impl Game {
             self.state.party.rotate_left(1);
         }
         let events = self.explore.update(input, dt, control, &mut self.state);
+        self.explore.write_position(&mut self.state);
         self.handle_world(events);
 
         self.update_fade(dt);
@@ -126,6 +180,83 @@ impl Game {
             self.handle_command(r.thread, r.command);
         }
         self.dialogue.end_frame();
+
+        // Opened last, so the key press that opens it is not seen by it.
+        if control && self.menu.is_none() && input.pressed(Action::Menu) && self.explore.is_idle() {
+            self.menu = Some(MenuStack::main(self.painter.clone()));
+        }
+        None
+    }
+
+    // ---- Menu and saving ----
+
+    /// Whether saving is possible now: `Err` holds the `ui_text` key that
+    /// says why not. At a save point only `save_mode disabled` stops it;
+    /// from the menu the room must also allow it.
+    fn can_save(&self, at_save_point: bool) -> Result<(), &'static str> {
+        match self.state.save_policy {
+            SavePolicy::Disabled => Err("save_disabled"),
+            _ if at_save_point => Ok(()),
+            SavePolicy::PointsOnly => Err("save_points_only"),
+            SavePolicy::Anywhere if !self.explore.room_save_allowed() => Err("save_not_here"),
+            SavePolicy::Anywhere => Ok(()),
+        }
+    }
+
+    fn open_save_point(&mut self, thread: Option<ThreadId>) {
+        let ctx = MenuCtx {
+            state: &self.state,
+            config: &self.config,
+            store: &self.store,
+            can_save: self.can_save(true),
+        };
+        self.menu = Some(MenuStack::save_point(self.painter.clone(), thread, &ctx));
+    }
+
+    fn update_menu(&mut self, input: &InputState) -> Option<GameExit> {
+        // Taken out so the menu and the rest of `self` can be used together.
+        let mut menu = self.menu.take()?;
+        let at_save_point = menu.is_save_point();
+        let ctx = MenuCtx {
+            state: &self.state,
+            config: &self.config,
+            store: &self.store,
+            can_save: self.can_save(at_save_point),
+        };
+        match menu.update(input, &ctx) {
+            MenuAction::None => {}
+            MenuAction::Save(slot) => {
+                let result = self.write_save(slot).map_err(|e| e.to_string());
+                let ctx = MenuCtx {
+                    state: &self.state,
+                    config: &self.config,
+                    store: &self.store,
+                    can_save: self.can_save(at_save_point),
+                };
+                menu.saved(result, &ctx);
+            }
+            MenuAction::Load(file) => return Some(GameExit::Load(file)),
+            MenuAction::ToTitle => return Some(GameExit::ToTitle),
+            MenuAction::Closed => {
+                if let Some(thread) = menu.thread {
+                    self.vm.reply(thread, Reply::Done);
+                }
+                return None;
+            }
+        }
+        self.menu = Some(menu);
+        None
+    }
+
+    fn write_save(&mut self, slot: Slot) -> Result<(), data::SaveError> {
+        self.explore.write_position(&mut self.state);
+        let file = SaveFile::new(&self.config.version, self.state.clone());
+        let result = self.store.write(slot, &file);
+        match &result {
+            Ok(()) => log::info!("kaydedildi / saved: {}", self.store.path(slot).display()),
+            Err(e) => log::error!("{e}"),
+        }
+        result
     }
 
     fn handle_world(&mut self, events: Vec<WorldEvent>) {
@@ -142,6 +273,7 @@ impl Game {
                     }
                 }
                 WorldEvent::MoveDone(thread) => self.vm.reply(thread, Reply::Done),
+                WorldEvent::SavePoint => self.open_save_point(None),
             }
         }
     }
@@ -197,6 +329,16 @@ impl Game {
                 }
             }
             Command::LockInput(lock) => self.input_locked = lock,
+            Command::SaveMenu => self.open_save_point(Some(thread)),
+            Command::Autosave => match self.state.save_policy {
+                SavePolicy::Disabled => log::warn!(
+                    "autosave: kayıt kapalı (save_mode disabled), atlandı / saving is disabled, skipped"
+                ),
+                _ => {
+                    // Errors are logged inside; an autosave never stops the game.
+                    let _ = self.write_save(Slot::Auto);
+                }
+            },
             Command::MainFinished => self.dialogue.close(),
         }
     }
@@ -229,6 +371,15 @@ impl Game {
         }
         // Text stays readable over a black screen, as in a cutscene.
         self.dialogue.draw();
+        if let Some(menu) = &self.menu {
+            let ctx = MenuCtx {
+                state: &self.state,
+                config: &self.config,
+                store: &self.store,
+                can_save: self.can_save(menu.is_save_point()),
+            };
+            menu.draw(&ctx);
+        }
     }
 
     /// Lines for the F1 overlay.
@@ -237,6 +388,16 @@ impl Game {
         lines.push(format!(
             "money {}  items {:?}",
             self.state.wallet, self.state.inventory
+        ));
+        lines.push(format!(
+            "save {:?}{}  time {:.0}s",
+            self.state.save_policy,
+            if self.explore.room_save_allowed() {
+                ""
+            } else {
+                " (room: no)"
+            },
+            self.state.play_time
         ));
         lines.push(format!(
             "script {}{}",
@@ -252,15 +413,6 @@ impl Game {
             }
         ));
         lines
-    }
-}
-
-/// Until translations (M5): the id with its first letter capitalized.
-fn display_name(id: &str) -> String {
-    let mut chars = id.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => String::new(),
     }
 }
 
@@ -307,48 +459,5 @@ fn collect_story_files(dir: &Path, out: &mut Vec<PathBuf>) {
         } else if path.extension().is_some_and(|e| e == "story") {
             out.push(path);
         }
-    }
-}
-
-fn load_font(game_dir: &Path, name: &str) -> Option<Font> {
-    if name.is_empty() {
-        log::warn!(
-            "game.ron: 'font' yok; yerleşik font yalnızca ASCII çizer (Türkçe karakterler bozuk görünür) / \
-             no font set; the built-in font is ASCII only"
-        );
-        return None;
-    }
-    let path = game_dir.join("assets").join("fonts").join(name);
-    let bytes = match std::fs::read(&path) {
-        Ok(b) => b,
-        Err(e) => {
-            log::warn!(
-                "{}: font okunamadı / could not read font: {e}",
-                path.display()
-            );
-            return None;
-        }
-    };
-    match load_ttf_font_from_bytes(&bytes) {
-        Ok(font) => Some(font),
-        Err(e) => {
-            log::warn!(
-                "{}: font yüklenemedi / could not load font: {e}",
-                path.display()
-            );
-            None
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn display_names() {
-        assert_eq!(display_name("ada"), "Ada");
-        assert_eq!(display_name("çınar"), "Çınar");
-        assert_eq!(display_name(""), "");
     }
 }

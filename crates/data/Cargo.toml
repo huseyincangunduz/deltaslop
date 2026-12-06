@@ -11,6 +11,7 @@ serde_json.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 log.workspace = true
+postcard.workspace = true
 
 [dev-dependencies]
 story.workspace = true

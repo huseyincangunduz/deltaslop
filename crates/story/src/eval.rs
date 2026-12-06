@@ -75,11 +75,13 @@ fn read_path(path: &[String], scope: &Scope) -> Result<Value, String> {
                 "emotion" => Value::Str(member.emotion),
                 "outfit" => Value::Str(member.outfit),
                 "in_party" => Value::Bool(state.party.iter().any(|m| m == who)),
-                "hp" | "max_hp" | "mp" | "max_mp" | "level" | "exp" => {
-                    return Err(format!(
-                        "party.{who}.{field} henüz yok (M4) / not available yet"
-                    ))
-                }
+                "hp" => Value::Int(member.hp.into()),
+                "max_hp" => Value::Int(member.max_hp.into()),
+                "mp" => Value::Int(member.mp.into()),
+                "max_mp" => Value::Int(member.max_mp.into()),
+                "level" => Value::Int(member.level.into()),
+                "exp" => Value::Int(member.exp.min(i64::MAX as u64) as i64),
+                "down" => Value::Bool(member.is_down()),
                 _ => {
                     return Err(format!(
                         "bilinmeyen alan party.{who}.{field} / unknown field"
@@ -273,6 +275,9 @@ mod tests {
         yes("room.picked");
         yes("has_item(\"anahtar\") and not has_item(\"elma\")");
         yes("item.count(\"anahtar\") == 2");
+        yes("party.ada.hp == party.ada.max_hp and party.ada.hp > 0");
+        yes("party.ada.level == 1 and party.ada.exp == 0 and party.ada.mp > 0");
+        yes("not party.ada.down");
     }
 
     #[test]
@@ -304,7 +309,7 @@ mod tests {
         assert!(ev("1 / 0").unwrap_err().contains("sıfıra"));
         assert!(ev("\"a\" - 1").unwrap_err().contains("'-'"));
         assert!(ev("bilinmez").unwrap_err().contains("bilinmeyen değişken"));
-        assert!(ev("party.ada.hp").unwrap_err().contains("M4"));
+        assert!(ev("party.ada.boy").unwrap_err().contains("bilinmeyen alan"));
         assert!(ev("has_item(3)").unwrap_err().contains("metin"));
 
         let st = state();

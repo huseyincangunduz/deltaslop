@@ -350,7 +350,7 @@ fn runtime_error_stops_only_that_script() {
 
 #[test]
 fn later_milestone_commands_are_skipped() {
-    let src = "label a:\n    novel:\n        ada \"yok\"\n    bg x\n    camera shake\n    heal party\n    give exp 10\n    save_point\n    save_mode disabled\n    autosave\n    music m\n    sfx s\n    stop music\n    battle h:\n        on win:\n            ada \"yok\"\n    game_over\n    credits\n    emit e\n    ada \"son\"\n";
+    let src = "label a:\n    novel:\n        ada \"yok\"\n    bg x\n    camera shake\n    music m\n    sfx s\n    stop music\n    battle h:\n        on win:\n            ada \"yok\"\n    game_over\n    credits\n    emit e\n    ada \"son\"\n";
     let cmds = run(src, &mut state(), &[]);
     assert_eq!(says(&cmds), ["son"]);
 }
@@ -364,4 +364,55 @@ fn reload_stops_everything() {
     assert!(v.main_busy());
     v.set_program(Program::default());
     assert!(!v.main_busy());
+}
+
+#[test]
+fn save_point_waits_for_the_save_menu() {
+    let mut v = vm("label a:\n    save_point\n    ada \"sonra\"\n");
+    let mut s = state();
+    v.queue_main("a", None);
+    let r = v.update(&mut s, 0.016);
+    assert_eq!(r[0].command, Command::SaveMenu);
+    assert!(v.update(&mut s, 0.016).is_empty());
+    v.reply(r[0].thread, Reply::Done);
+    assert_eq!(v.update(&mut s, 0.016)[0].command, say("sonra"));
+}
+
+#[test]
+fn save_point_is_not_allowed_on_the_ambient_channel() {
+    let mut v = vm("label a:\n    save_point\n    autosave\n");
+    let mut s = state();
+    v.start_ambient("a", None);
+    let cmds: Vec<Command> = v
+        .update(&mut s, 0.016)
+        .into_iter()
+        .map(|r| r.command)
+        .collect();
+    assert_eq!(cmds, [Command::Autosave]);
+}
+
+#[test]
+fn save_mode_and_autosave() {
+    let mut s = state();
+    let cmds = run(
+        "label a:\n    save_mode points_only\n    autosave\n",
+        &mut s,
+        &[],
+    );
+    assert_eq!(s.save_policy, SavePolicy::PointsOnly);
+    assert_eq!(cmds, [Command::Autosave, Command::MainFinished]);
+    run("label a:\n    save_mode disabled\n", &mut s, &[]);
+    assert_eq!(s.save_policy, SavePolicy::Disabled);
+}
+
+#[test]
+fn heal_and_give_exp() {
+    let mut s = state();
+    s.member_mut("ada").hp = 1;
+    s.member_mut("bora").hp = 0;
+    let src = "label a:\n    give exp 10\n    give exp 3 bora\n    heal ada\n    ada \"{var:party.ada.exp} {var:party.bora.exp} {var:party.bora.down}\"\n    heal party\n    ada \"{var:party.bora.down}\"\n";
+    let cmds = run(src, &mut s, &[]);
+    // bora was down for the shared EXP, so ada got all 10.
+    assert_eq!(says(&cmds), ["10 3 true", "false"]);
+    assert_eq!(s.members["ada"].hp, s.members["ada"].max_hp);
 }

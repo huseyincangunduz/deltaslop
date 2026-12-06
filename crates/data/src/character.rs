@@ -5,6 +5,8 @@
 //!     name_key: "char_ada",   // translation key of the display name
 //!     sprite: "ada",          // sprites/ada-<outfit>.sprite.png
 //!     outfit: "default",      // starting outfit
+//!     max_hp: 20,             // starting stats
+//!     max_mp: 10,
 //! )
 //! ```
 
@@ -24,6 +26,10 @@ pub struct CharacterDef {
     /// Base name of the sprite; the outfit is appended: `<sprite>-<outfit>`.
     pub sprite: String,
     pub outfit: String,
+    /// Starting maximum HP and MP. Level-up growth is still an open
+    /// question (DESIGN.md §12).
+    pub max_hp: i32,
+    pub max_mp: i32,
 }
 
 impl Default for CharacterDef {
@@ -33,6 +39,8 @@ impl Default for CharacterDef {
             name_key: String::new(),
             sprite: String::new(),
             outfit: "default".to_string(),
+            max_hp: 20,
+            max_mp: 10,
         }
     }
 }
@@ -84,6 +92,34 @@ impl CharacterDef {
         }
     }
 
+    /// Loads every `data/characters/*.ron`, sorted by id. Broken files are
+    /// logged and skipped (they get defaults when used).
+    pub fn load_all(game_dir: &Path) -> Vec<Self> {
+        let dir = game_dir.join("data").join("characters");
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            return Vec::new();
+        };
+        let mut defs: Vec<Self> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "ron"))
+            .filter_map(|p| {
+                let id = p.file_stem()?.to_str()?.to_string();
+                match std::fs::read_to_string(&p) {
+                    Ok(src) => Self::from_ron_str(&src, &p, &id)
+                        .map_err(|e| log::error!("{e}"))
+                        .ok(),
+                    Err(e) => {
+                        log::error!("{}: okunamadı / could not read: {e}", p.display());
+                        None
+                    }
+                }
+            })
+            .collect();
+        defs.sort_by(|a, b| a.id.cmp(&b.id));
+        defs
+    }
+
     /// Sprite name for an outfit, e.g. `ada-pajama`.
     pub fn sprite_name(&self, outfit: &str) -> String {
         format!("{}-{outfit}", self.sprite)
@@ -110,5 +146,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(def.sprite_name(&def.outfit), "ada_alt-wet");
+        assert_eq!(def.max_hp, 20);
     }
 }
