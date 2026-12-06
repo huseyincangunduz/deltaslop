@@ -166,7 +166,7 @@ fn demo_translations_are_complete() {
     let tr = data::lang::load_table(&dir, "tr-tr");
 
     // Every dialogue line and choice has a #line id with an English text.
-    let mut checked = 0;
+    let mut line_ids = std::collections::HashSet::new();
     for entry in std::fs::read_dir(dir.join("story")).unwrap() {
         let path = entry.unwrap().path();
         let src = std::fs::read_to_string(&path).unwrap();
@@ -182,18 +182,15 @@ fn demo_translations_are_complete() {
                 let id = id
                     .unwrap_or_else(|| panic!("{}:{}: no #line id", path.display(), stmt.pos.line));
                 assert!(en.contains_key(id), "en-us: no translation for {id}");
-                checked += 1;
+                line_ids.insert(id.clone());
             }
         }
     }
-    assert!(checked > 50);
+    assert!(line_ids.len() > 50);
 
     // Both ui.ron files name the same things.
-    // (Script line ids like `bahce_001` exist only in the target language.)
-    let mut en_keys: Vec<&String> = en
-        .keys()
-        .filter(|k| !k.starts_with("bahce_") && !k.starts_with("ev_"))
-        .collect();
+    // (Script line ids exist only in the target language.)
+    let mut en_keys: Vec<&String> = en.keys().filter(|k| !line_ids.contains(*k)).collect();
     let mut tr_keys: Vec<&String> = tr.keys().collect();
     en_keys.sort();
     tr_keys.sort();
@@ -249,5 +246,43 @@ fn demo_audio_files_exist() {
     assert!(used.len() >= 5, "{used:?}");
     for (kind, id) in used {
         assert!(exists(kind, &id), "missing {kind}/{id}");
+    }
+}
+
+/// Every `bg` has an image, and every character shown in a `novel:` block
+/// (or with `show x fullbody`) has a neutral full-body image to fall back on.
+#[test]
+fn demo_novel_images_exist() {
+    use story::ast::{ShowKind, Stmt, StmtKind};
+
+    let dir = demo_dir();
+    let mut program = story::Program::default();
+    for entry in std::fs::read_dir(dir.join("story")).unwrap() {
+        let path = entry.unwrap().path();
+        let src = std::fs::read_to_string(&path).unwrap();
+        story::parse_file(&mut program, &path.display().to_string(), &src).unwrap();
+    }
+    // Walks a block; `in_novel` is true inside a `novel:` block.
+    fn walk(program: &story::Program, block: &[Stmt], in_novel: bool, out: &mut Vec<String>) {
+        for stmt in block {
+            match &stmt.kind {
+                StmtKind::Bg(name) => out.push(format!("assets/backgrounds/{name}.png")),
+                StmtKind::Show { who, kind, .. }
+                    if *kind == ShowKind::Fullbody || (in_novel && *kind == ShowKind::Auto) =>
+                {
+                    out.push(format!("assets/fullbody/{who}/neutral.png"));
+                }
+                StmtKind::Novel(b) => walk(program, &program.blocks[*b], true, out),
+                _ => {}
+            }
+        }
+    }
+    let mut used = Vec::new();
+    for block in &program.blocks {
+        walk(&program, block, false, &mut used);
+    }
+    assert!(used.len() >= 4);
+    for file in used {
+        assert!(dir.join(&file).exists(), "missing {file}");
     }
 }

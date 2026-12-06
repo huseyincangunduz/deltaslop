@@ -42,6 +42,8 @@ pub enum WorldEvent {
     },
     /// A new room is shown: stop old ambient scripts, start these.
     RoomEntered {
+        /// Id of the room, for `on room_enter <room>:` hooks.
+        room: String,
         on_load: Option<String>,
         /// The room's `music` property (`none` = silence; missing = keep
         /// what plays).
@@ -296,6 +298,7 @@ impl Explore {
         let music = self.room.properties_str("music");
         let ambient = self.room_ambient();
         self.events.push(WorldEvent::RoomEntered {
+            room: self.room.id.clone(),
             on_load,
             music,
             ambient,

@@ -11,7 +11,7 @@
  "tilewidth": 32,
  "tileheight": 32,
  "nextlayerid": 6,
- "nextobjectid": 12,
+ "nextobjectid": 13,
  "tilesets": [
   {
    "firstgid": 1,
@@ -2343,6 +2343,44 @@
        "name": "on_interact",
        "type": "string",
        "value": "kayit_noktasi"
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "name": "kader_tasi",
+     "type": "",
+     "x": 480,
+     "y": 480,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "kader_tasi"
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "decor"
+      },
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "kader-default"
+      },
+      {
+       "name": "solid",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "on_interact",
+       "type": "string",
+       "value": "kader_tasi"
       }
      ]
     }

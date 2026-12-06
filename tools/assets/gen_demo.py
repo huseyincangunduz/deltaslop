@@ -130,7 +130,9 @@ write_map("bahce", W, H,
      obj(10, "sandik", "item", 21, 13, sprite="sandik-default", solid=True, on_interact="sandik"),
      # Save point with its own script (heals, then `save_point`).
      obj(11, "kayit_isigi", "save_point", 14, 10, sprite="kayit-default", solid=True,
-         on_interact="kayit_noktasi")],
+         on_interact="kayit_noktasi"),
+     # M6: novel scene and the two kinds of game over.
+     obj(12, "kader_tasi", "decor", 15, 15, sprite="kader-default", solid=True, on_interact="kader_tasi")],
     [prop("music", "bahce"), prop("on_load", "bahce_yuklendi")])
 
 # ---- ev: 12x9, smaller than the screen so it is centered ----

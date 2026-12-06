@@ -44,4 +44,8 @@
     "save_disabled": "You cannot save right now.",
     "save_points_only": "You can only save at save points.",
     "save_not_here": "You cannot save here.",
+
+    // Game over ekranı
+    "game_over": "Game Over",
+    "retry": "Continue from last save",
 }

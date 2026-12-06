@@ -172,15 +172,50 @@ label kayit_noktasi:
     save_point
     narrator "Yoluna devam et."  #line:bahce_053
 
+label kader_tasi:
+    # M6: novel sahnesi, emit ve iki tür game over (kancalar _hooks.story'de).
+    sign "Taşın üstünde mor bir işaret parlıyor."  #line:bahce_058
+    menu:
+        "Gözlerini kapat":  #line:bahce_059
+            stop music 1.0
+            fade out 0.5
+            novel:
+                bg ruya
+                fade in 0.5
+                show ada
+                ada "Burası neresi? Gökyüzü... mor."  #line:bahce_060
+                show deniz happy
+                deniz "Rüyadasın Ada. Ama korkma, ben de buradayım."  #line:bahce_061
+                show ada sad
+                ada "Uyanmak istiyorum."  #line:bahce_062
+                bg gol
+                show deniz
+                deniz "O zaman gölü hatırla. Sabah, su, ışık."  #line:bahce_063
+                hide deniz
+                show ada happy
+                ada "...Göl!"  #line:bahce_064
+                fade out 0.5
+            fade in 0.5
+            music bahce
+            emit ruya_goruldu
+        "Taşa dokun":  #line:bahce_065
+            # on game_over kancası bayrak yoksa varsayılan ekranı açar.
+            set flags.ozel_son = false
+            narrator "Soğuk bir rüzgar esiyor..."  #line:bahce_066
+            game_over
+        "Taşa iki elinle sarıl":  #line:bahce_067
+            # Bayrak açık: kanca kendi sonunu oynatır.
+            set flags.ozel_son = true
+            narrator "Taş elinin altında ısınıyor..."  #line:bahce_068
+            game_over
+        "Uzaklaş":  #line:bahce_069
+            end
+
 label gelecek:
     # Sonraki kilometre taşlarının komutları: parse edilir, şimdilik
     # uyarıyla atlanır (konsola bakın).
     sign "Bu tabela henüz gelmemiş komutları dener. Uyarılar konsolda."  #line:bahce_054
     camera shake
-    emit tabela_okundu
-    novel:
-        bg orman
-        narrator "Bu satır M6'da görünecek."  #line:bahce_055
     battle haydutlar music savas:
         on win:
             narrator "Kazandın."  #line:bahce_056

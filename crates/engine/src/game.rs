@@ -17,9 +17,11 @@ use story::{Command, Reply, ThreadId, Vm};
 
 use crate::audio::Audio;
 use crate::dialogue::DialogueBox;
+use crate::game_over::{GameOverAction, GameOverScreen};
 use crate::input::{Action, InputState};
 use crate::lang::Texts;
 use crate::menu::{MenuAction, MenuCtx, MenuStack};
+use crate::novel::NovelScene;
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
 use crate::world::{Explore, StartAt, WorldEvent};
 use crate::Shared;
@@ -55,6 +57,9 @@ pub struct Game {
     vm: Vm,
     explore: Explore,
     dialogue: DialogueBox,
+    novel: NovelScene,
+    /// The default game over screen; while it is up, nothing else runs.
+    game_over: Option<GameOverScreen>,
     audio: Audio,
     /// Set while a loaded save opens its room: the saved music wins over
     /// the room's `music` property that one time.
@@ -105,6 +110,8 @@ impl Game {
         let explore = Explore::new(game_dir, config, &mut state, start, texts.asset_locales());
         let mut dialogue = DialogueBox::new(game_dir, shared.painter.clone(), config.text_speed);
         dialogue.set_locales(texts.asset_locales());
+        let mut novel = NovelScene::new(game_dir);
+        novel.set_locales(texts.asset_locales());
         let mut audio = Audio::new(game_dir, config, texts.asset_locales());
         if loaded {
             if let Some(id) = &state.music {
@@ -119,6 +126,8 @@ impl Game {
             vm,
             explore,
             dialogue,
+            novel,
+            game_over: None,
             audio,
             keep_saved_music: loaded,
             fade: ScreenFade::default(),
@@ -147,6 +156,7 @@ impl Game {
         self.vm.set_translations(self.texts.script_table());
         self.explore.set_locales(self.texts.asset_locales());
         self.dialogue.set_locales(self.texts.asset_locales());
+        self.novel.set_locales(self.texts.asset_locales());
         self.audio.set_locales(self.texts.asset_locales());
     }
 
@@ -169,6 +179,8 @@ impl Game {
         self.audio.clear_cache();
         self.explore.reload(&mut self.state);
         self.dialogue.close();
+        self.novel.end();
+        self.novel.clear_cache();
         self.fade = ScreenFade::default();
         self.input_locked = false;
         for (label, object) in self.explore.room_ambient() {
@@ -184,6 +196,20 @@ impl Game {
             self.show_debug = !self.show_debug;
         }
 
+        if let Some(screen) = &mut self.game_over {
+            let config = &self.shared.config;
+            return match screen.update(
+                input,
+                dt,
+                &self.shared.store,
+                config.save_slots,
+                &self.texts,
+            ) {
+                GameOverAction::None => None,
+                GameOverAction::Load(file) => Some(GameExit::Load(file)),
+                GameOverAction::ToTitle => Some(GameExit::ToTitle),
+            };
+        }
         if self.menu.is_some() {
             return self.update_menu(input);
         }
@@ -212,6 +238,10 @@ impl Game {
         let requests = self.vm.update(&mut self.state, dt);
         for r in requests {
             self.handle_command(r.thread, r.command);
+            if self.game_over.is_some() {
+                // Anything after it this frame belongs to a finished game.
+                return None;
+            }
         }
         self.dialogue.end_frame();
 
@@ -312,6 +342,7 @@ impl Game {
             match e {
                 WorldEvent::RunMain { label, object } => self.vm.queue_main(&label, object),
                 WorldEvent::RoomEntered {
+                    room,
                     on_load,
                     music,
                     ambient,
@@ -330,6 +361,8 @@ impl Game {
                     if let Some(label) = on_load {
                         self.vm.queue_main(&label, None);
                     }
+                    // After the room's own `on_load`.
+                    self.vm.run_hooks("room_enter", Some(&room));
                 }
                 WorldEvent::MoveDone(thread) => self.vm.reply(thread, Reply::Done),
                 WorldEvent::SavePoint => self.open_save_point(None),
@@ -351,10 +384,6 @@ impl Game {
                     .menu(thread, choices.into_iter().map(|c| c.text).collect());
             }
             Command::Show { who, kind, emotion } => {
-                if kind == ShowKind::Fullbody {
-                    log::warn!("show {who} fullbody: boydan görsel M6'da (novel) gelecek / fullbody arrives in M6");
-                    return;
-                }
                 let emotion = if emotion.is_empty() {
                     self.state
                         .members
@@ -363,9 +392,23 @@ impl Game {
                 } else {
                     emotion
                 };
-                self.dialogue.show_portrait(&who, &emotion);
+                // The VM resolves `Auto` (portrait outside `novel:`, full
+                // body inside); `Auto` here would be a VM bug, treat it
+                // as a portrait.
+                if kind == ShowKind::Fullbody {
+                    self.novel.show(&who, &emotion);
+                } else {
+                    self.dialogue.show_portrait(&who, &emotion);
+                }
             }
-            Command::Hide(who) => self.dialogue.hide_portrait(&who),
+            Command::Hide(who) => {
+                self.dialogue.hide_portrait(&who);
+                self.novel.hide(&who);
+            }
+            Command::NovelBegin => self.novel.begin(),
+            Command::NovelEnd => self.novel.end(),
+            Command::Bg(name) => self.novel.set_bg(&name),
+            Command::GameOver => self.start_game_over(),
             Command::Teleport { room, spawn } => {
                 self.explore.teleport(&room, &spawn);
                 // RoomEntered is picked up by the next explore.update.
@@ -401,8 +444,29 @@ impl Game {
                     let _ = self.write_save(Slot::Auto);
                 }
             },
-            Command::MainFinished => self.dialogue.close(),
+            Command::MainFinished => {
+                self.dialogue.close();
+                self.novel.script_finished();
+            }
         }
+    }
+
+    /// Shows the default game over screen. The VM has already stopped the
+    /// main script and dropped queued ones.
+    fn start_game_over(&mut self) {
+        log::info!("game over");
+        self.vm.stop_all_ambient();
+        self.dialogue.close();
+        self.novel.end();
+        self.set_music(None, 1.0);
+        self.fade = ScreenFade::default();
+        self.input_locked = false;
+        self.menu = None;
+        self.game_over = Some(GameOverScreen::new(
+            self.shared.painter.clone(),
+            &self.shared.store,
+            self.shared.config.save_slots,
+        ));
     }
 
     fn update_fade(&mut self, dt: f32) {
@@ -421,7 +485,15 @@ impl Game {
 
     /// Draws into the virtual screen.
     pub fn draw(&mut self) {
-        self.explore.draw(self.show_debug);
+        if let Some(screen) = &self.game_over {
+            screen.draw(&self.texts);
+            return;
+        }
+        // A novel scene covers the world completely.
+        if !self.novel.is_active() {
+            self.explore.draw(self.show_debug);
+        }
+        self.novel.draw();
         if self.fade.alpha > 0.0 {
             draw_rectangle(
                 0.0,

@@ -147,6 +147,8 @@ pub fn builtin_ui_text(lang: &str, key: &str) -> &'static str {
             "Kaydedilmemiş ilerleme kaybolacak. Emin misin?",
             "Unsaved progress will be lost. Are you sure?",
         ),
+        ("game_over", "Oyun Bitti", "Game Over"),
+        ("retry", "Son kayıttan devam et", "Continue from last save"),
         ("yes", "Evet", "Yes"),
         ("no", "Hayır", "No"),
         (

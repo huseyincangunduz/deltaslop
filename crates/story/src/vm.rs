@@ -76,6 +76,15 @@ pub enum Command {
     StopMusic(f32),
     /// `sfx <id>`: play a sound effect once. Does not wait.
     Sfx(String),
+    /// A `novel:` block starts: show the full-screen scene.
+    NovelBegin,
+    /// The `novel:` block ended (or was left with `jump`/`end`).
+    NovelEnd,
+    /// `bg <name>`: background of the novel scene.
+    Bg(String),
+    /// Show the engine's default game over screen. Sent when `game_over`
+    /// runs and there is no `on game_over` hook, or from inside that hook.
+    GameOver,
     /// The main-channel script ended: close the dialogue box, clear portraits.
     MainFinished,
 }
@@ -139,12 +148,35 @@ struct Thread {
     frames: Vec<Frame>,
     wait: Wait,
     object: Option<ObjectRef>,
+    /// Event name when the thread runs an `on <event>:` hook.
+    hook: Option<String>,
+    /// Where the open `novel:` block sits, while one is open.
+    novel: Option<NovelMark>,
+}
+
+/// Position of a `novel:` block in a thread: frame index, cursor index and
+/// the block. When that cursor is gone, the block has ended.
+#[derive(Debug, Clone, Copy)]
+struct NovelMark {
+    frame: usize,
+    cursor: usize,
+    block: BlockId,
+}
+
+/// A script waiting to start on the main channel.
+#[derive(Debug, Clone)]
+struct Start {
+    /// Label name, or `on <event>` for hooks (for logs and `ambient stop`).
+    name: String,
+    block: BlockId,
+    object: Option<ObjectRef>,
+    hook: Option<String>,
 }
 
 pub struct Vm {
     program: Program,
     threads: Vec<Thread>,
-    main_queue: VecDeque<(String, Option<ObjectRef>)>,
+    main_queue: VecDeque<Start>,
     next_id: ThreadId,
     /// `game.ron` emotions, for warnings about typos.
     emotions: Vec<String>,
@@ -193,8 +225,38 @@ impl Vm {
     /// Queues a label on the main channel. Unknown labels are logged and ignored.
     pub fn queue_main(&mut self, label: &str, object: Option<ObjectRef>) {
         if self.check_label(label) {
-            self.main_queue.push_back((label.to_string(), object));
+            let block = self.program.labels[label].block;
+            self.main_queue.push_back(Start {
+                name: label.to_string(),
+                block,
+                object,
+                hook: None,
+            });
         }
+    }
+
+    /// Queues every `on <event> [arg]:` hook that matches, in file order:
+    /// hooks without an argument match any `arg`. Returns how many.
+    pub fn run_hooks(&mut self, event: &str, arg: Option<&str>) -> usize {
+        let matching: Vec<Start> = self
+            .program
+            .hooks
+            .iter()
+            .filter(|h| h.event == event && (h.arg.is_none() || h.arg.as_deref() == arg))
+            .map(|h| Start {
+                name: format!("on {event}"),
+                block: h.block,
+                object: None,
+                hook: Some(event.to_string()),
+            })
+            .collect();
+        let n = matching.len();
+        self.main_queue.extend(matching);
+        n
+    }
+
+    pub fn has_hook(&self, event: &str) -> bool {
+        self.program.hooks.iter().any(|h| h.event == event)
     }
 
     /// True while a main-channel script runs or waits in the queue.
@@ -204,7 +266,14 @@ impl Vm {
 
     pub fn start_ambient(&mut self, label: &str, object: Option<ObjectRef>) {
         if self.check_label(label) {
-            self.spawn(Channel::Ambient, label, object);
+            let block = self.program.labels[label].block;
+            let start = Start {
+                name: label.to_string(),
+                block,
+                object,
+                hook: None,
+            };
+            self.spawn(Channel::Ambient, start);
         }
     }
 
@@ -241,13 +310,15 @@ impl Vm {
         let mut out = Vec::new();
 
         if !self.threads.iter().any(|t| t.channel == Channel::Main) {
-            if let Some((label, object)) = self.main_queue.pop_front() {
-                self.spawn(Channel::Main, &label, object);
+            if let Some(start) = self.main_queue.pop_front() {
+                self.spawn(Channel::Main, start);
             }
         }
 
         let mut started_ambient = Vec::new();
         let mut stopped_ambient = Vec::new();
+        let mut emitted = Vec::new();
+        let mut game_over = None;
         for t in &mut self.threads {
             if let Wait::Timer(left) = &mut t.wait {
                 *left -= dt;
@@ -268,6 +339,8 @@ impl Vm {
                 warned: &mut self.warned,
                 started_ambient: &mut started_ambient,
                 stopped_ambient: &mut stopped_ambient,
+                emitted: &mut emitted,
+                game_over: &mut game_over,
             };
             ctx.run(t);
         }
@@ -289,6 +362,22 @@ impl Vm {
         for label in started_ambient {
             self.start_ambient(&label, None);
         }
+        for event in emitted {
+            if self.run_hooks(&event, None) == 0 {
+                log::info!("emit {event}: 'on {event}:' kancası yok / no hook");
+            }
+        }
+        // `game_over`: queued scripts are dropped. The `on game_over` hook
+        // replaces the default screen, unless `game_over` ran inside it.
+        if let Some(thread) = game_over {
+            self.main_queue.clear();
+            if thread.from_hook || self.run_hooks("game_over", None) == 0 {
+                out.push(Request {
+                    thread: thread.id,
+                    command: Command::GameOver,
+                });
+            }
+        }
         out
     }
 
@@ -300,21 +389,20 @@ impl Vm {
         ok
     }
 
-    fn spawn(&mut self, channel: Channel, label: &str, object: Option<ObjectRef>) {
-        let Some(l) = self.program.labels.get(label) else {
-            return;
-        };
+    fn spawn(&mut self, channel: Channel, start: Start) {
         let id = self.next_id;
         self.next_id += 1;
         self.threads.push(Thread {
             id,
             channel,
-            label: label.to_string(),
+            label: start.name,
             frames: vec![Frame {
-                cursors: vec![(l.block, 0)],
+                cursors: vec![(start.block, 0)],
             }],
             wait: Wait::No,
-            object,
+            object: start.object,
+            hook: start.hook,
+            novel: None,
         });
     }
 }
@@ -331,6 +419,17 @@ struct Exec<'a> {
     warned: &'a mut HashSet<String>,
     started_ambient: &'a mut Vec<String>,
     stopped_ambient: &'a mut Vec<String>,
+    /// `emit <event>`: hooks to queue after this frame.
+    emitted: &'a mut Vec<String>,
+    /// Set by `game_over`.
+    game_over: &'a mut Option<GameOverBy>,
+}
+
+/// The thread that ran `game_over`.
+#[derive(Debug, Clone, Copy)]
+struct GameOverBy {
+    id: ThreadId,
+    from_hook: bool,
 }
 
 impl Exec<'_> {
@@ -339,6 +438,7 @@ impl Exec<'_> {
             if !matches!(t.wait, Wait::No) {
                 return;
             }
+            self.check_novel(t);
             let Some(frame) = t.frames.last_mut() else {
                 return; // Finished.
             };
@@ -356,6 +456,7 @@ impl Exec<'_> {
                 log::error!("{}: {msg}", self.program.locate(stmt.pos));
                 t.frames.clear();
                 t.wait = Wait::No;
+                self.check_novel(t);
                 return;
             }
         }
@@ -365,6 +466,28 @@ impl Exec<'_> {
             t.label
         );
         t.frames.clear();
+        self.check_novel(t);
+    }
+
+    /// Sends `NovelEnd` once the thread's `novel:` block is no longer being
+    /// executed: it ran to its end, or `jump`/`end`/an error left it.
+    /// A `call` from inside the block keeps it open.
+    fn check_novel(&mut self, t: &mut Thread) {
+        let Some(m) = t.novel else {
+            return;
+        };
+        let open = t
+            .frames
+            .get(m.frame)
+            .and_then(|f| f.cursors.get(m.cursor))
+            .is_some_and(|c| c.0 == m.block);
+        if !open {
+            t.novel = None;
+            self.out.push(Request {
+                thread: t.id,
+                command: Command::NovelEnd,
+            });
+        }
     }
 
     fn emit(&mut self, t: &mut Thread, command: Command) {
@@ -564,23 +687,44 @@ impl Exec<'_> {
                     },
                 );
             }
-            StmtKind::Show { who, kind, emotion } => self.emit(
-                t,
-                Command::Show {
-                    who: who.clone(),
-                    kind: *kind,
-                    emotion: emotion.clone(),
-                },
-            ),
+            StmtKind::Show { who, kind, emotion } => {
+                // `show x` means a full-body image inside `novel:`, a
+                // portrait elsewhere (DESIGN.md §6.2).
+                let kind = match kind {
+                    ShowKind::Auto if t.novel.is_some() => ShowKind::Fullbody,
+                    ShowKind::Auto => ShowKind::Portrait,
+                    k => *k,
+                };
+                self.emit(
+                    t,
+                    Command::Show {
+                        who: who.clone(),
+                        kind,
+                        emotion: emotion.clone(),
+                    },
+                )
+            }
             StmtKind::Hide(who) => self.emit(t, Command::Hide(who.clone())),
-            StmtKind::Novel(_) => {
+            StmtKind::Novel(block) => {
                 if ambient {
                     self.warn(stmt, &forbidden("novel"));
-                } else {
-                    self.not_yet(stmt, "novel", "M6");
+                    return Ok(());
+                }
+                let Some(frame) = t.frames.last_mut() else {
+                    return Ok(());
+                };
+                frame.cursors.push((*block, 0));
+                // A `novel:` inside a `novel:` just continues the same scene.
+                if t.novel.is_none() {
+                    t.novel = Some(NovelMark {
+                        frame: t.frames.len() - 1,
+                        cursor: t.frames[t.frames.len() - 1].cursors.len() - 1,
+                        block: *block,
+                    });
+                    self.emit(t, Command::NovelBegin);
                 }
             }
-            StmtKind::Bg(_) => self.not_yet(stmt, "bg", "M6"),
+            StmtKind::Bg(name) => self.emit(t, Command::Bg(name.clone())),
 
             // ---- World ----
             StmtKind::Teleport { room, spawn } => {
@@ -727,8 +871,22 @@ impl Exec<'_> {
                     self.not_yet(stmt, "battle", "M7");
                 }
             }
-            StmtKind::GameOver | StmtKind::Credits => self.not_yet(stmt, "game_over/credits", "M6"),
-            StmtKind::Emit(_) => self.not_yet(stmt, "emit", "M6"),
+            StmtKind::GameOver => {
+                if ambient {
+                    self.warn(stmt, &forbidden("game_over"));
+                    return Ok(());
+                }
+                // Ends this script; `Vm::update` decides hook or screen.
+                t.frames.clear();
+                *self.game_over = Some(GameOverBy {
+                    id: t.id,
+                    from_hook: t.hook.as_deref() == Some("game_over"),
+                });
+            }
+            StmtKind::Credits => {
+                self.not_yet(stmt, "credits", "tasarımda tanımsız / not designed yet")
+            }
+            StmtKind::Emit(event) => self.emitted.push(event.clone()),
         }
         Ok(())
     }

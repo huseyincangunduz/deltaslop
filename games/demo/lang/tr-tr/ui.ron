@@ -44,4 +44,8 @@
     "save_disabled": "Şu an kayıt yapılamaz.",
     "save_points_only": "Yalnızca kayıt noktalarında kaydedebilirsin.",
     "save_not_here": "Burada kayıt yapılamaz.",
+
+    // Game over ekranı
+    "game_over": "Oyun Bitti",
+    "retry": "Son kayıttan devam et",
 }

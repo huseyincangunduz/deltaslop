@@ -109,10 +109,32 @@
     "bahce_052": "You touched the glowing light. You feel at ease.",
     // Yoluna devam et.
     "bahce_053": "Go on your way.",
+    // Taşın üstünde mor bir işaret parlıyor.
+    "bahce_058": "A purple mark glows on the stone.",
+    // Gözlerini kapat
+    "bahce_059": "Close your eyes",
+    // Burası neresi? Gökyüzü... mor.
+    "bahce_060": "Where is this? The sky is... purple.",
+    // Rüyadasın Ada. Ama korkma, ben de buradayım.
+    "bahce_061": "You're dreaming, Ada. Don't be afraid, I'm here too.",
+    // Uyanmak istiyorum.
+    "bahce_062": "I want to wake up.",
+    // O zaman gölü hatırla. Sabah, su, ışık.
+    "bahce_063": "Then remember the lake. Morning, water, light.",
+    // ...Göl!
+    "bahce_064": "...The lake!",
+    // Taşa dokun
+    "bahce_065": "Touch the stone",
+    // Soğuk bir rüzgar esiyor...
+    "bahce_066": "A cold wind blows...",
+    // Taşa iki elinle sarıl
+    "bahce_067": "Hug the stone with both arms",
+    // Taş elinin altında ısınıyor...
+    "bahce_068": "The stone grows warm under your hands...",
+    // Uzaklaş
+    "bahce_069": "Walk away",
     // Bu tabela henüz gelmemiş komutları dener. Uyarılar konsolda.
     "bahce_054": "This sign tries commands that aren't here yet. See the console for warnings.",
-    // Bu satır M6'da görünecek.
-    "bahce_055": "This line will show up in M6.",
     // Kazandın.
     "bahce_056": "You won.",
     // Hepsi bu kadar.

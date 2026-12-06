@@ -1,0 +1,16 @@
+// _hooks.story çevirileri / translations.
+// `deltaslop lang-extract` bu dosyayı yeniden yazar; yorumlar korunmaz.
+// `deltaslop lang-extract` rewrites this file; comments are not kept.
+// Boş metin = henüz çevrilmedi / empty text = not translated yet.
+{
+    // Her şey karardı.
+    "hooks_001": "Everything went dark.",
+    // Ben... bayıldım mı?
+    "hooks_002": "Did I... faint?",
+    // Gözlerini evde açtın. Yaraların iyileşmiş.
+    "hooks_003": "You open your eyes at home. Your wounds have healed.",
+    // Bu, gördüğün {var:flags.ruya_sayisi}. rüya.
+    "hooks_004": "This is dream number {var:flags.ruya_sayisi}.",
+    // Bu eve epey alıştın.
+    "hooks_005": "You're getting used to this house.",
+}

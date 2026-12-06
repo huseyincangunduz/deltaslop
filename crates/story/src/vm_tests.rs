@@ -207,6 +207,7 @@ fn items_and_money() {
 
 #[test]
 fn engine_commands_in_order() {
+    // Outside `novel:` an unqualified `show` means a portrait.
     let src = "label a:\n    show ada happy\n    teleport ev kapi_ici\n    move ada right 2\n    move deniz to 3 4\n    face ada up\n    fade out 1.0\n    fade in\n    lock_input\n    unlock_input\n    hide ada\n";
     let cmds = run(src, &mut state(), &[]);
     assert_eq!(
@@ -214,7 +215,7 @@ fn engine_commands_in_order() {
         [
             Command::Show {
                 who: "ada".into(),
-                kind: ShowKind::Auto,
+                kind: ShowKind::Portrait,
                 emotion: "happy".into()
             },
             Command::Teleport {
@@ -350,7 +351,7 @@ fn runtime_error_stops_only_that_script() {
 
 #[test]
 fn later_milestone_commands_are_skipped() {
-    let src = "label a:\n    novel:\n        ada \"yok\"\n    bg x\n    camera shake\n    battle h:\n        on win:\n            ada \"yok\"\n    game_over\n    credits\n    emit e\n    ada \"son\"\n";
+    let src = "label a:\n    camera shake\n    battle h:\n        on win:\n            ada \"yok\"\n    credits\n    ada \"son\"\n";
     let cmds = run(src, &mut state(), &[]);
     assert_eq!(says(&cmds), ["son"]);
 }
@@ -472,5 +473,118 @@ fn audio_commands_do_not_wait() {
     assert_eq!(
         v.update(&mut s, 0.016)[0].command,
         Command::Sfx("kus".into())
+    );
+}
+
+/// Commands without `Say` text details, for compact comparisons.
+fn kinds(cmds: &[Command]) -> Vec<String> {
+    cmds.iter()
+        .map(|c| match c {
+            Command::Say { text, .. } => format!("say {text}"),
+            Command::Show { who, kind, .. } => format!("show {who} {kind:?}"),
+            Command::NovelBegin => "novel+".into(),
+            Command::NovelEnd => "novel-".into(),
+            Command::Bg(b) => format!("bg {b}"),
+            Command::GameOver => "game_over".into(),
+            Command::MainFinished => "finished".into(),
+            other => format!("{other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn novel_block_opens_and_closes_the_scene() {
+    let src = "label a:\n    show ada\n    novel:\n        bg orman\n        show ada sad\n        call b\n        ada \"iç\"\n    show ada\n    ada \"dış\"\nlabel b:\n    ada \"çağrı\"\n    return\n";
+    let cmds = run(src, &mut state(), &[]);
+    assert_eq!(
+        kinds(&cmds),
+        [
+            "show ada Portrait",
+            "novel+",
+            "bg orman",
+            "show ada Fullbody",
+            "say çağrı",
+            "say iç",
+            "novel-",
+            "show ada Portrait",
+            "say dış",
+            "finished",
+        ]
+    );
+}
+
+#[test]
+fn leaving_a_novel_block_closes_it() {
+    // `jump` out of the block.
+    let src = "label a:\n    novel:\n        ada \"x\"\n        jump b\nlabel b:\n    ada \"y\"\n";
+    assert_eq!(
+        kinds(&run(src, &mut state(), &[])),
+        ["novel+", "say x", "novel-", "say y", "finished"]
+    );
+    // `end` inside it, and a nested `novel:` is the same scene.
+    let src = "label a:\n    novel:\n        novel:\n            ada \"x\"\n        end\n";
+    assert_eq!(
+        kinds(&run(src, &mut state(), &[])),
+        ["novel+", "say x", "novel-", "finished"]
+    );
+    // Ambient scripts cannot open one: the whole block is skipped.
+    let mut v = vm("label a:\n    novel:\n        bg x\n");
+    v.start_ambient("a", None);
+    let cmds: Vec<Command> = v
+        .update(&mut state(), 0.016)
+        .into_iter()
+        .map(|r| r.command)
+        .collect();
+    assert!(cmds.is_empty());
+}
+
+#[test]
+fn emit_runs_matching_hooks_in_order() {
+    let src = "label a:\n    emit kapi\n    ada \"önce\"\non kapi:\n    ada \"kanca 1\"\non kapi:\n    ada \"kanca 2\"\non baska:\n    ada \"yok\"\n";
+    let cmds = run(src, &mut state(), &[]);
+    assert_eq!(says(&cmds), ["önce", "kanca 1", "kanca 2"]);
+    // An event nobody listens to does nothing.
+    assert_eq!(
+        says(&run("label a:\n    emit sessiz\n", &mut state(), &[])),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn room_enter_hooks_match_their_room() {
+    let src = "on room_enter ev:\n    ada \"ev\"\non room_enter:\n    ada \"her oda\"\nlabel a:\n    end\n";
+    let mut v = vm(src);
+    let mut s = state();
+    assert_eq!(v.run_hooks("room_enter", Some("bahce")), 1);
+    assert_eq!(says(&drive(&mut v, &mut s, &[])), ["her oda"]);
+    assert_eq!(v.run_hooks("room_enter", Some("ev")), 2);
+    assert_eq!(says(&drive(&mut v, &mut s, &[])), ["ev", "her oda"]);
+}
+
+#[test]
+fn game_over_without_hook_shows_the_default_screen() {
+    let src = "label a:\n    ada \"önce\"\n    game_over\n    ada \"asla\"\nlabel b:\n    ada \"kuyrukta\"\n";
+    let mut v = vm(src);
+    let mut s = state();
+    v.queue_main("a", None);
+    v.queue_main("b", None);
+    let cmds = drive(&mut v, &mut s, &[]);
+    // The script stops and queued scripts are dropped.
+    assert_eq!(kinds(&cmds), ["say önce", "finished", "game_over"]);
+}
+
+#[test]
+fn game_over_hook_replaces_the_screen_and_can_fall_back() {
+    let src = "label a:\n    game_over\non game_over:\n    if flags.varsayilan:\n        game_over\n    ada \"rüyaymış\"\n";
+    let mut s = state();
+    assert_eq!(
+        kinds(&run(src, &mut s, &[])),
+        ["finished", "say rüyaymış", "finished"]
+    );
+    // `game_over` inside the hook: the default screen after all.
+    s.flags.insert("varsayilan".into(), Value::Bool(true));
+    assert_eq!(
+        kinds(&run(src, &mut s, &[])),
+        ["finished", "finished", "game_over"]
     );
 }

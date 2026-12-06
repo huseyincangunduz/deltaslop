@@ -1,5 +1,5 @@
 """Generates flat-color placeholder sprites for the demo's props
-(sign, key, fence, chest, save point): assets/sprites/<name>-default.sprite.png + .ron.
+(sign, key, fence, chest, save point, fate stone): assets/sprites/<name>-default.sprite.png + .ron.
 
 Usage: python3 tools/assets/gen_props.py games/demo   (needs Pillow)
 """
@@ -48,6 +48,14 @@ def kayit(d):
               fill=(255, 225, 90), outline=OUT)
     d.ellipse([13, 13, 18, 18], fill=(255, 255, 230))
 
+def kader(d):
+    # Fate stone (M6 demo): grey standing stone with a glowing rune.
+    d.rounded_rectangle([7, 4, 24, 30], radius=6, fill=(130, 130, 140), outline=OUT)
+    d.rectangle([5, 27, 26, 31], fill=(100, 100, 110), outline=OUT)
+    d.line([16, 9, 16, 22], fill=(200, 140, 255), width=2)
+    d.line([11, 13, 21, 18], fill=(200, 140, 255), width=2)
+    d.line([21, 13, 11, 18], fill=(200, 140, 255), width=2)
+
 prop("tabela", tabela)
 
 # Localized sign faces (DESIGN.md §5.1): tabela-default.sprite.<locale>.png.
@@ -71,6 +79,7 @@ prop("kayit", kayit)
 prop("anahtar", anahtar)
 prop("cit", cit)
 prop("sandik", sandik)
+prop("kader", kader)
 
 # ---- Portraits: portraits/<char>/<emotion>.png, 96x96 ----
 CHARS = {
