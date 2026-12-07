@@ -17,12 +17,15 @@ use crate::lang::Texts;
 use crate::novel::draw_cover;
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
 use crate::ui::{draw_panel, Painter, DIM, PAD};
-use sim::{BattleSim, Controls, Fighter, Phase, ARENA, SHOT_RADIUS};
+use sim::{BattleSim, Controls, Fighter, Phase, SimEvent, ARENA, SHOT_RADIUS};
 
 /// The engine never lets more than this many members fight at once.
 pub const MAX_FIGHTERS: u32 = 20;
 /// Seconds after the end before the result can be confirmed.
 const RESULT_DELAY: f32 = 0.6;
+/// Shortest gap between two graze sounds (and two enemy hit sounds), so
+/// many bullets or shots at once do not turn into a buzz.
+const GRAZE_SOUND_GAP: f32 = 0.08;
 
 pub struct BattleScene {
     sim: BattleSim,
@@ -35,6 +38,11 @@ pub struct BattleScene {
     over_for: f32,
     /// EXP and money the win brings, for the result box.
     rewards: (u64, u64),
+    /// Sound effects to play, taken by the game each frame.
+    sounds: Vec<String>,
+    /// Seconds since the last graze / enemy hit sound.
+    since_graze: f32,
+    since_foe_hit: f32,
 }
 
 impl BattleScene {
@@ -134,6 +142,9 @@ impl BattleScene {
             soul_sprite: config.soul_sprite.clone(),
             over_for: 0.0,
             rewards: (0, 0),
+            sounds: Vec::new(),
+            since_graze: GRAZE_SOUND_GAP,
+            since_foe_hit: GRAZE_SOUND_GAP,
         };
         scene.textures.set_locales(texts.asset_locales());
         // Enemies are as big as their image.
@@ -172,6 +183,7 @@ impl BattleScene {
             switch: switch.signum(),
         };
         self.sim.update(dt, controls);
+        self.queue_sounds(dt);
 
         if !self.sim.is_over() {
             return None;
@@ -184,6 +196,39 @@ impl BattleScene {
             });
         }
         None
+    }
+
+    /// Turns this frame's events into sound effect ids from game.ron.
+    fn queue_sounds(&mut self, dt: f32) {
+        self.since_graze += dt;
+        self.since_foe_hit += dt;
+        let settings = &self.sim.settings;
+        for event in &self.sim.events {
+            let id = match event {
+                SimEvent::Hit => &settings.hit_sfx,
+                SimEvent::Graze if self.since_graze >= GRAZE_SOUND_GAP => {
+                    self.since_graze = 0.0;
+                    &settings.graze_sfx
+                }
+                SimEvent::Graze => continue,
+                SimEvent::FoeHit if self.since_foe_hit >= GRAZE_SOUND_GAP => {
+                    self.since_foe_hit = 0.0;
+                    &settings.foe_hit_sfx
+                }
+                SimEvent::FoeHit => continue,
+                SimEvent::FoeDown => &settings.foe_down_sfx,
+                SimEvent::Won => &settings.win_sfx,
+            };
+            if !id.is_empty() {
+                self.sounds.push(id.clone());
+            }
+        }
+    }
+
+    /// Sound effects to play now; the list is emptied. `mem::take` moves
+    /// the vector out and leaves an empty one behind, without copying.
+    pub fn take_sounds(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.sounds)
     }
 
     /// HP after the battle and the damage each member took.
@@ -337,6 +382,10 @@ impl BattleScene {
     }
 
     fn draw_soul(&mut self) {
+        let (r, g, b) = self.sim.fighters[self.sim.current].tint;
+        if self.sim.phase == Phase::Attack {
+            self.draw_aim(Color::from_rgba(r, g, b, 220));
+        }
         // Blinks while it cannot be hurt.
         let blink = self.sim.invulnerable > 0.0
             && ((self.sim.invulnerable / self.sim.settings.invulnerable.max(0.01) * 10.0) as i32)
@@ -345,7 +394,6 @@ impl BattleScene {
         if blink || self.sim.phase == Phase::Lost {
             return;
         }
-        let (r, g, b) = self.sim.fighters[self.sim.current].tint;
         let tint = Color::from_rgba(r, g, b, 255);
         let p = self.sim.soul;
         let sprite = self.soul_sprite.clone();
@@ -376,6 +424,15 @@ impl BattleScene {
 
     /// One cell per member: name and HP numbers on top, HP bar below.
     /// Narrow cells (many members) drop the numbers, then shorten the name.
+    /// A small arrow next to the soul: where the controlled member shoots.
+    fn draw_aim(&self, color: Color) {
+        let (p, d) = (self.sim.soul, self.sim.aim);
+        let side = vec2(-d.y, d.x);
+        let tip = p + d * 19.0;
+        let base = p + d * 12.0;
+        draw_triangle(tip, base + side * 4.0, base - side * 4.0, color);
+    }
+
     fn draw_party(&self) {
         let p = &self.painter;
         for (i, f) in self.sim.fighters.iter().enumerate() {

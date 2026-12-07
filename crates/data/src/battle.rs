@@ -377,6 +377,18 @@ pub struct BattleSettings {
     pub switch_cooldown: f32,
     /// Seconds of the intro before the first attack phase.
     pub intro: f32,
+    /// A bullet passing this many pixels outside the hit radius counts
+    /// as a graze (a near miss).
+    pub graze_range: f32,
+    /// Sound effects (`assets/audio/sfx/<id>`): on taking damage and on a
+    /// graze. Empty → silent.
+    pub hit_sfx: String,
+    pub graze_sfx: String,
+    /// When a party shot hits an enemy soul, when an enemy goes down,
+    /// and when the battle is won.
+    pub foe_hit_sfx: String,
+    pub foe_down_sfx: String,
+    pub win_sfx: String,
 }
 
 impl Default for BattleSettings {
@@ -387,6 +399,12 @@ impl Default for BattleSettings {
             invulnerable: 1.0,
             switch_cooldown: 0.3,
             intro: 1.2,
+            graze_range: 12.0,
+            hit_sfx: String::new(),
+            graze_sfx: String::new(),
+            foe_hit_sfx: String::new(),
+            foe_down_sfx: String::new(),
+            win_sfx: String::new(),
         }
     }
 }

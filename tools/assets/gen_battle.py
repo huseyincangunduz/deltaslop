@@ -5,6 +5,11 @@
   assets/battle/bullets/yaprak.png    leaf bullet, points right
   assets/battle/bg/orman.png          battle background (640x480)
   assets/audio/music/savas.wav        battle loop
+  assets/audio/sfx/hasar.wav          taking damage: a low thump
+  assets/audio/sfx/siyirma.wav        graze (near miss): a short tick
+  assets/audio/sfx/vurus.wav          a shot hits an enemy soul: a lower tick
+  assets/audio/sfx/dusman_dustu.wav   an enemy goes down: a long thump
+  assets/audio/sfx/zafer.wav          battle won: a rising jingle
 
 Usage: python3 tools/assets/gen_battle.py games/demo   (needs Pillow)
 Deterministic: re-running gives the same files.
@@ -15,7 +20,8 @@ from PIL import Image, ImageDraw
 game = sys.argv[1]
 OUT = (25, 20, 25)
 battle = f"{game}/assets/battle"
-for d in (battle, f"{battle}/bullets", f"{battle}/bg", f"{game}/assets/audio/music"):
+for d in (battle, f"{battle}/bullets", f"{battle}/bg", f"{game}/assets/audio/music",
+          f"{game}/assets/audio/sfx"):
     os.makedirs(d, exist_ok=True)
 
 # ---- Enemy: a bandit with a hood and a mask ----
@@ -93,4 +99,50 @@ with wave.open(f"{game}/assets/audio/music/savas.wav", "wb") as w:
     w.setsampwidth(2)
     w.setframerate(RATE)
     w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, s)) * 32767)) for s in mix))
+# ---- Sound effects ----
+def write_wav(path, samples):
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, s)) * 32767)) for s in samples))
+
+noise = random.Random(3)
+# Damage: a falling low sine with a burst of noise on top.
+thump = []
+for i in range(int(RATE * 0.25)):
+    t = i / RATE
+    f = 140 - 300 * t
+    body = math.sin(2 * math.pi * f * t) * math.exp(-12 * t)
+    hiss = (noise.random() * 2 - 1) * math.exp(-40 * t) * 0.4
+    thump.append((body + hiss) * 0.9)
+write_wav(f"{game}/assets/audio/sfx/hasar.wav", thump)
+
+# Graze: a very short high square blip.
+tick = []
+for i in range(int(RATE * 0.03)):
+    t = i / RATE
+    tick.append((1.0 if (2400 * t) % 1.0 < 0.5 else -1.0) * 0.25 * math.exp(-120 * t))
+write_wav(f"{game}/assets/audio/sfx/siyirma.wav", tick)
+
+# Enemy hit: like the graze tick, lower and a touch longer.
+hit = []
+for i in range(int(RATE * 0.045)):
+    t = i / RATE
+    hit.append((1.0 if (1100 * t) % 1.0 < 0.5 else -1.0) * 0.22 * math.exp(-80 * t))
+write_wav(f"{game}/assets/audio/sfx/vurus.wav", hit)
+
+# Enemy down: a deeper, longer thump than taking damage.
+down = []
+for i in range(int(RATE * 0.5)):
+    t = i / RATE
+    f = 110 - 140 * t
+    body = math.sin(2 * math.pi * f * t) * math.exp(-6 * t)
+    hiss = (noise.random() * 2 - 1) * math.exp(-15 * t) * 0.5
+    down.append((body + hiss) * 0.9)
+write_wav(f"{game}/assets/audio/sfx/dusman_dustu.wav", down)
+
+# Win: C5 E5 G5 then a held C6.
+write_wav(f"{game}/assets/audio/sfx/zafer.wav",
+          voice(["C5", "E5", "G5"], 0.1, "square", 0.2) + voice(["C6"], 0.5, "square", 0.22))
 print("ok")

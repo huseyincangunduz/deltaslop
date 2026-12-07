@@ -134,6 +134,23 @@ pub struct Bullet {
     /// Image name (`assets/battle/bullets/<sprite>.png`); empty → a dot.
     pub sprite: String,
     attack: i32,
+    /// Already counted as a near miss (each bullet grazes once).
+    grazed: bool,
+}
+
+/// Something that happened this frame, for sounds and effects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SimEvent {
+    /// The controlled member took damage.
+    Hit,
+    /// A bullet passed close by without hitting.
+    Graze,
+    /// A party shot hit an enemy soul.
+    FoeHit,
+    /// An enemy went down.
+    FoeDown,
+    /// The last enemy went down.
+    Won,
 }
 
 /// A party member's shot.
@@ -185,6 +202,8 @@ pub struct BattleSim {
     attack_time: f32,
     /// `battle: (...)` from game.ron.
     pub settings: BattleSettings,
+    /// What happened in the last [`BattleSim::update`].
+    pub events: Vec<SimEvent>,
     patterns: HashMap<String, PatternDef>,
     running: Vec<Running>,
     /// Round-robin target of the automatic shots.
@@ -235,6 +254,7 @@ impl BattleSim {
             switch_cooldown: 0.0,
             attack_time: attack_time.max(0.5),
             settings: BattleSettings::default(),
+            events: Vec::new(),
             patterns,
             running: Vec::new(),
             auto_target: 0,
@@ -287,6 +307,7 @@ impl BattleSim {
     }
 
     pub fn update(&mut self, dt: f32, controls: Controls) {
+        self.events.clear();
         if self.is_over() {
             return;
         }
@@ -317,6 +338,7 @@ impl BattleSim {
                     // A chasing soul knocked out the last member.
                 } else if self.foes.iter().all(Foe::is_down) {
                     self.set_phase(Phase::Won, 0.0);
+                    self.events.push(SimEvent::Won);
                 } else if self.phase_time >= self.phase_len {
                     self.start_defense();
                 }
@@ -529,6 +551,7 @@ impl BattleSim {
         // `self.shots` is borrowed by `retain_mut`. Two different fields may
         // be borrowed mutably at once; all of `self` could not.
         let foes = &mut self.foes;
+        let events = &mut self.events;
         self.shots.retain_mut(|s| {
             s.pos += s.vel * dt;
             // Only the enemies' souls can be hit, not their pictures.
@@ -538,6 +561,11 @@ impl BattleSim {
             {
                 foe.hp -= damage(s.attack, foe.def.defense);
                 foe.flash = 0.15;
+                events.push(if foe.is_down() {
+                    SimEvent::FoeDown
+                } else {
+                    SimEvent::FoeHit
+                });
                 return false;
             }
             // The soul's own shots end at the arena wall; the others fly in
@@ -604,6 +632,7 @@ impl BattleSim {
                 radius: e.radius,
                 sprite: e.bullet.clone(),
                 attack,
+                grazed: false,
             });
         }
     }
@@ -612,14 +641,25 @@ impl BattleSim {
         let mut hit = None;
         let (soul, safe) = (self.soul, self.invulnerable > 0.0);
         let soul_radius = self.settings.soul_radius;
+        let graze_range = self.settings.graze_range;
+        let mut grazed = false;
         self.bullets.retain_mut(|b| {
             b.pos += b.vel * dt;
-            if !safe && hit.is_none() && b.pos.distance(soul) < b.radius + soul_radius {
+            let dist = b.pos.distance(soul);
+            if !safe && hit.is_none() && dist < b.radius + soul_radius {
                 hit = Some(b.attack);
                 return false;
             }
+            // Near misses only count while the soul can be hurt.
+            if !safe && !b.grazed && dist < b.radius + soul_radius + graze_range {
+                b.grazed = true;
+                grazed = true;
+            }
             on_screen(b.pos)
         });
+        if grazed {
+            self.events.push(SimEvent::Graze);
+        }
         if let Some(attack) = hit {
             self.take_hit(attack);
         }
@@ -633,6 +673,7 @@ impl BattleSim {
         f.hp = (f.hp - dmg).max(0);
         f.damage_taken += dmg as u64;
         self.invulnerable = self.settings.invulnerable;
+        self.events.push(SimEvent::Hit);
         if f.is_down() {
             match self.first_up(self.current, 1) {
                 Some(i) => self.current = i,
@@ -779,7 +820,7 @@ mod tests {
     }
 
     /// Runs frames until `until` holds (or 60 s pass).
-    fn run(sim: &mut BattleSim, c: Controls, until: impl Fn(&BattleSim) -> bool) {
+    fn run(sim: &mut BattleSim, c: Controls, mut until: impl FnMut(&BattleSim) -> bool) {
         for _ in 0..3600 {
             if until(sim) {
                 return;
@@ -798,7 +839,14 @@ mod tests {
             6.0,
         );
         assert_eq!(sim.phase, Phase::Intro);
-        run(&mut sim, FIRE, |s| s.phase == Phase::Won);
+        let mut seen = Vec::new();
+        run(&mut sim, FIRE, |s| {
+            seen.extend(s.events.iter().copied());
+            s.phase == Phase::Won
+        });
+        assert!(seen.contains(&SimEvent::FoeHit));
+        assert_eq!(seen.iter().filter(|e| **e == SimEvent::FoeDown).count(), 1);
+        assert_eq!(seen.last(), Some(&SimEvent::Won));
         assert!(sim.foes[0].is_down());
         assert_eq!(sim.rewards(), (5, 0));
     }
@@ -1004,5 +1052,26 @@ mod tests {
         }
         assert_eq!(sim.soul, start, "soul_speed 0 keeps it still");
         assert!(sim.shots.is_empty(), "b's auto shot waits 100 s");
+    }
+
+    #[test]
+    fn hits_and_near_misses_are_reported() {
+        let mut sim = BattleSim::new(
+            vec![fighter("a", 100)],
+            vec![enemy(1000, &["rain"])],
+            rain(),
+            0.5,
+        );
+        let mut seen = Vec::new();
+        for _ in 0..600 {
+            sim.update(1.0 / 60.0, Controls::default());
+            seen.extend(sim.events.iter().copied());
+        }
+        assert!(seen.contains(&SimEvent::Hit));
+        // The fan of three: the side bullets pass close by.
+        assert!(seen.contains(&SimEvent::Graze));
+        // Events are per frame.
+        sim.update(0.0, Controls::default());
+        assert!(sim.events.len() <= 2);
     }
 }

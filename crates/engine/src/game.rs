@@ -226,7 +226,11 @@ impl Game {
             };
         }
         if let Some(b) = &mut self.battle {
-            if let Some(outcome) = b.scene.update(input, dt) {
+            let outcome = b.scene.update(input, dt);
+            for id in b.scene.take_sounds() {
+                self.audio.sfx(&id);
+            }
+            if let Some(outcome) = outcome {
                 self.finish_battle(outcome);
             }
             return None;

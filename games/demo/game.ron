@@ -49,6 +49,12 @@
         invulnerable: 1.0,    // seconds after a hit
         switch_cooldown: 0.3, // seconds between member switches
         intro: 1.2,           // seconds before the first attack phase
+        graze_range: 12,      // a bullet this close (px) without hitting: a graze
+        hit_sfx: "hasar",     // assets/audio/sfx/<id>; leave out for silence
+        graze_sfx: "siyirma",
+        foe_hit_sfx: "vurus",          // your shot hits an enemy soul
+        foe_down_sfx: "dusman_dustu",  // an enemy goes down
+        win_sfx: "zafer",              // the battle is won
     ),
 
     // Saving: anywhere | points_only | disabled (scripts: save_mode).
