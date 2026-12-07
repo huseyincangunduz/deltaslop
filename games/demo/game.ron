@@ -47,5 +47,5 @@
     save_mode: anywhere,
     save_slots: 3,
     // Money units, worth this many of the smallest one. The demo has one.
-    currency: [(id: "altın", value: 1)],
+    currency: [(id: "altın", value: 10), (id: "gumus", value: 1)],
 )

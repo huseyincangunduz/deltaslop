@@ -429,6 +429,8 @@ impl Parser<'_> {
                         }
                     }
                     "money" => {
+                        // let currency_given = c.name("para birimi / currency")?.as_str();
+                        // let currency = if c.at_end() { "altın" } else { currency_given };
                         let n = c.int("miktar / amount")?.max(0) as u64;
                         if give {
                             StmtKind::GiveMoney(n)
@@ -1301,6 +1303,7 @@ label haydut_savasi:
                 count: 2
             }
         );
+        // let currency = "altın";
         assert_eq!(one("give money 250"), StmtKind::GiveMoney(250));
         assert_eq!(one("take money 5"), StmtKind::TakeMoney(5));
         assert_eq!(

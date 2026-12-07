@@ -385,7 +385,7 @@ impl MenuStack {
                         h,
                     );
                     draw_panel(r);
-                    p.text(&question, r.x + PAD, p.baseline(r.y, 0), WHITE);
+                    p.text(&question, r.x + PAD, p.baseline(r.y, 0) - PAD / 2.0, WHITE);
                     let options = [lang.ui("yes"), lang.ui("no")].map(|s| (s.to_string(), true));
                     let list = Rect::new(r.x, r.y + p.line_h(), r.w, p.list_height(2));
                     p.list(list, &options, Some(*selected));
@@ -399,15 +399,26 @@ impl MenuStack {
     fn draw_status(&self, ctx: &MenuCtx) {
         let lang = ctx.texts;
         let p = &self.painter;
-        let mut lines = vec![
-            (
-                format!(
-                    "{}: {}",
-                    lang.ui("money"),
-                    lang.money(ctx.state.wallet, ctx.config)
-                ),
-                WHITE,
+        let money = (
+            format!(
+                "{}: {}",
+                lang.ui("money"),
+                lang.money_join(ctx.state.wallet, ctx.config, "\n")
             ),
+            WHITE,
+        );
+
+        draw_panel(Rect {
+            x: VIRTUAL_WIDTH as f32 - MARGIN - 160.0,
+            y: MARGIN,
+            w: 160.0,
+            h: p.line_h(),
+        });
+
+        p.text(&money.0, VIRTUAL_WIDTH as f32 - MARGIN - 160.0 + PAD, p.baseline(MARGIN, 0) - (PAD / 2.0), money.1);
+
+        let mut lines = vec![
+            // money,
             (
                 format!(
                     "{}: {}",
@@ -417,6 +428,8 @@ impl MenuStack {
                 WHITE,
             ),
         ];
+
+        // let teamBudget = ctx.state.party.iter().map(|id| {
         for id in &ctx.state.party {
             let m = ctx.state.members.get(id).cloned().unwrap_or_default();
             let color = if m.is_down() { DIM } else { WHITE };
