@@ -99,15 +99,39 @@ impl Painter {
             let y = self.baseline(r.y, i);
             let is_sel = selected == Some(i);
             if is_sel {
-                draw_cursor(r.x + PAD, y - 6.0);
+                self.cursor(r.x + PAD, y);
             }
             let color = match (*enabled, is_sel) {
                 (false, _) => DIM,
                 (true, true) => YELLOW,
                 (true, false) => WHITE,
             };
-            self.text(label, r.x + PAD + 16.0, y, color);
+            self.text(label, r.x + PAD + self.indent(), y, color);
         }
+    }
+
+    /// Half the height of the selection cursor; grows with the font.
+    fn cursor_half(&self) -> f32 {
+        (self.size as f32 * 0.28).max(4.0).round()
+    }
+
+    /// The yellow selection cursor at `x`, for a line whose baseline is
+    /// `baseline`. Centred on the letters (capitals are about 0.7 of the
+    /// font size tall, so their middle is 0.35 above the baseline).
+    pub fn cursor(&self, x: f32, baseline: f32) {
+        let cy = (baseline - self.size as f32 * 0.35).round();
+        let half = self.cursor_half();
+        draw_triangle(
+            vec2(x, cy - half),
+            vec2(x, cy + half),
+            vec2(x + half * 1.4, cy),
+            YELLOW,
+        );
+    }
+
+    /// Room for the cursor before a list entry's text.
+    pub fn indent(&self) -> f32 {
+        (self.cursor_half() * 1.4 + 8.0).max(16.0).round()
     }
 
     /// Height of a [`Painter::list`] panel with `n` entries.
@@ -119,16 +143,6 @@ impl Painter {
 pub fn draw_panel(r: Rect) {
     draw_rectangle(r.x, r.y, r.w, r.h, Color::new(0.05, 0.05, 0.08, 0.97));
     draw_rectangle_lines(r.x, r.y, r.w, r.h, 2.0, WHITE);
-}
-
-/// Small right-pointing triangle, vertically centered on `cy`.
-pub fn draw_cursor(x: f32, cy: f32) {
-    draw_triangle(
-        vec2(x, cy - 5.0),
-        vec2(x, cy + 5.0),
-        vec2(x + 7.0, cy),
-        YELLOW,
-    );
 }
 
 /// Moves a list selection with Up/Down, wrapping around.

@@ -93,19 +93,18 @@ impl Texts {
             .remove("lang_name")
             .unwrap_or_else(|| locale.to_string())
     }
-    pub fn money(&self, wallet: u64, config: &GameConfig) -> String {
-        self.money_join(wallet, config, " ")
-    }
 
     /// `1234` → `12 altın 3 gümüş 4 bakır`, names from `currency_<id>`.
-    pub fn money_join(&self, wallet: u64, config: &GameConfig, join_char: &str) -> String {
-        let mut join_char_mut = join_char;
-        if join_char_mut.is_empty() {
-            join_char_mut = " ";
-        }
+    pub fn money(&self, wallet: u64, config: &GameConfig) -> String {
+        self.money_parts(wallet, config).join(" ")
+    }
+
+    /// `1234` → `["12 altın", "3 gümüş", "4 bakır"]`: one entry per unit,
+    /// for drawing them one under the other. Without units, the number.
+    pub fn money_parts(&self, wallet: u64, config: &GameConfig) -> Vec<String> {
         let parts = split_money(wallet, &config.currency);
         if parts.is_empty() {
-            return wallet.to_string();
+            return vec![wallet.to_string()];
         }
         parts
             .iter()
@@ -113,8 +112,7 @@ impl Texts {
                 let name = self.get(&format!("currency_{id}")).unwrap_or(id);
                 format!("{n} {name}")
             })
-            .collect::<Vec<_>>()
-            .join(join_char_mut)
+            .collect()
     }
 
     /// Formats an amount like the menu does (`1234` → `123 altın 4 gümüş`),

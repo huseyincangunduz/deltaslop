@@ -275,7 +275,7 @@ impl DialogueBox {
             .iter()
             .map(|c| self.painter.width(c))
             .fold(0.0, f32::max);
-        let w = widest + 2.0 * PAD + 16.0;
+        let w = widest + 2.0 * PAD + self.painter.indent();
         let h = self.painter.list_height(menu.choices.len());
         let r = Rect::new(
             VIRTUAL_WIDTH as f32 - MARGIN - w,
@@ -288,17 +288,11 @@ impl DialogueBox {
             let y = self.painter.baseline(r.y, i);
             let selected = i == menu.selected;
             if selected {
-                let (cx, cy) = (r.x + PAD, y - 10.0);
-                draw_triangle(
-                    vec2(cx, cy - 5.0),
-                    vec2(cx, cy + 5.0),
-                    vec2(cx + 7.0, cy),
-                    YELLOW,
-                );
+                self.painter.cursor(r.x + PAD, y);
             }
             self.text(
                 choice,
-                r.x + PAD + 16.0,
+                r.x + PAD + self.painter.indent(),
                 y,
                 if selected { YELLOW } else { WHITE },
             );

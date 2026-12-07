@@ -15,6 +15,7 @@ use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
 use crate::ui::{draw_panel, format_time, step_selection, Painter, DIM, PAD};
 
 const MARGIN: f32 = 16.0;
+/// Narrowest the main list gets.
 const MAIN_W: f32 = 190.0;
 
 /// What the menu asks the game to do.
@@ -342,14 +343,9 @@ impl MenuStack {
         for screen in &self.screens {
             match screen {
                 Screen::Main { selected } => {
-                    let entries: Vec<(String, bool)> = MAIN_ENTRIES
-                        .iter()
-                        .map(|k| match *k {
-                            "language" => (language_label(lang, ctx.languages), true),
-                            _ => (lang.ui(k), *k != "save" || ctx.can_save.is_ok()),
-                        })
-                        .collect();
-                    let r = Rect::new(MARGIN, MARGIN, MAIN_W, p.list_height(entries.len()));
+                    let entries = main_entries(ctx);
+                    let w = main_width(p, &entries);
+                    let r = Rect::new(MARGIN, MARGIN, w, p.list_height(entries.len()));
                     p.list(r, &entries, Some(*selected));
                     self.draw_status(ctx);
                 }
@@ -363,7 +359,7 @@ impl MenuStack {
                             .map(|(id, n)| (format!("{:<16} x{n}", lang.item(id)), true))
                             .collect()
                     };
-                    let x = MARGIN * 2.0 + MAIN_W;
+                    let x = MARGIN * 2.0 + main_width(p, &main_entries(ctx));
                     let r = Rect::new(
                         x,
                         MARGIN,
@@ -377,7 +373,10 @@ impl MenuStack {
                 Screen::Confirm { text, selected, .. } => {
                     let question = lang.ui(text);
                     let w = p.width(&question).max(160.0) + 2.0 * PAD;
-                    let h = p.line_h() + p.list_height(2);
+                    // The question takes a line plus the panel's top padding;
+                    // the yes/no list starts below that.
+                    let top = p.line_h() + PAD;
+                    let h = top + p.list_height(2);
                     let r = Rect::new(
                         (VIRTUAL_WIDTH as f32 - w) / 2.0,
                         (VIRTUAL_HEIGHT as f32 - h) / 2.0,
@@ -385,9 +384,9 @@ impl MenuStack {
                         h,
                     );
                     draw_panel(r);
-                    p.text(&question, r.x + PAD, p.baseline(r.y, 0) - PAD / 2.0, WHITE);
+                    p.text(&question, r.x + PAD, p.baseline(r.y, 0), WHITE);
                     let options = [lang.ui("yes"), lang.ui("no")].map(|s| (s.to_string(), true));
-                    let list = Rect::new(r.x, r.y + p.line_h(), r.w, p.list_height(2));
+                    let list = Rect::new(r.x, r.y + top, r.w, p.list_height(2));
                     p.list(list, &options, Some(*selected));
                 }
                 Screen::Message(text) => draw_message(p, text),
@@ -395,46 +394,38 @@ impl MenuStack {
         }
     }
 
-    /// Money, play time and party HP, next to the main list.
+    /// Money in the top right corner (one unit per line); play time and
+    /// party HP along the bottom.
     fn draw_status(&self, ctx: &MenuCtx) {
         let lang = ctx.texts;
         let p = &self.painter;
-        let money = (
+
+        let mut money = vec![(lang.ui("money"), DIM)];
+        money.extend(
+            lang.money_parts(ctx.state.wallet, ctx.config)
+                .into_iter()
+                .map(|line| (line, WHITE)),
+        );
+        let w = money.iter().map(|(l, _)| p.width(l)).fold(0.0, f32::max) + 2.0 * PAD;
+        let r = Rect::new(
+            VIRTUAL_WIDTH as f32 - MARGIN - w,
+            MARGIN,
+            w,
+            p.list_height(money.len()),
+        );
+        draw_panel(r);
+        for (i, (line, color)) in money.iter().enumerate() {
+            p.text(line, r.x + PAD, p.baseline(r.y, i), *color);
+        }
+
+        let mut lines = vec![(
             format!(
                 "{}: {}",
-                lang.ui("money"),
-                lang.money_join(ctx.state.wallet, ctx.config, "\n")
+                lang.ui("play_time"),
+                format_time(ctx.state.play_time)
             ),
             WHITE,
-        );
-
-        draw_panel(Rect {
-            x: VIRTUAL_WIDTH as f32 - MARGIN - 160.0,
-            y: MARGIN,
-            w: 160.0,
-            h: p.line_h(),
-        });
-
-        p.text(
-            &money.0,
-            VIRTUAL_WIDTH as f32 - MARGIN - 160.0 + PAD,
-            p.baseline(MARGIN, 0) - (PAD / 2.0),
-            money.1,
-        );
-
-        let mut lines = vec![
-            // money,
-            (
-                format!(
-                    "{}: {}",
-                    lang.ui("play_time"),
-                    format_time(ctx.state.play_time)
-                ),
-                WHITE,
-            ),
-        ];
-
-        // let teamBudget = ctx.state.party.iter().map(|id| {
+        )];
         for id in &ctx.state.party {
             let m = ctx.state.members.get(id).cloned().unwrap_or_default();
             let color = if m.is_down() { DIM } else { WHITE };
@@ -463,6 +454,25 @@ impl MenuStack {
             p.text(line, r.x + PAD, p.baseline(r.y, i), *color);
         }
     }
+}
+
+/// The main list: items, save, load, language, back to title.
+fn main_entries(ctx: &MenuCtx) -> Vec<(String, bool)> {
+    let lang = ctx.texts;
+    MAIN_ENTRIES
+        .iter()
+        .map(|k| match *k {
+            "language" => (language_label(lang, ctx.languages), true),
+            _ => (lang.ui(k), *k != "save" || ctx.can_save.is_ok()),
+        })
+        .collect()
+}
+
+/// Wide enough for the longest entry (translations differ in length),
+/// never narrower than `MAIN_W`.
+fn main_width(p: &Painter, entries: &[(String, bool)]) -> f32 {
+    let widest = entries.iter().map(|(l, _)| p.width(l)).fold(0.0, f32::max);
+    (widest + 2.0 * PAD + p.indent()).max(MAIN_W).round()
 }
 
 /// A centered box with one or more lines of text.
