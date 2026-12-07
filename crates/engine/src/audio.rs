@@ -169,13 +169,13 @@ impl Audio {
             let base = self.dir.join(kind).join(format!("{id}.{ext}"));
             localized_candidates(&base, &locales)
                 .into_iter()
-                .find(|p| p.exists())
+                .find(|p| data::vfs::is_file(p))
         })
     }
 }
 
 fn read_sound(path: &Path) -> Option<Sound> {
-    let bytes = std::fs::read(path)
+    let bytes = data::vfs::read(path)
         .map_err(|e| {
             log::warn!(
                 "{}: ses okunamadı / could not read sound: {e}",

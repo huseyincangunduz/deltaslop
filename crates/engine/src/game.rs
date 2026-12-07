@@ -17,6 +17,7 @@ use story::{BattleOutcome, Command, Reply, ThreadId, Vm};
 
 use crate::audio::Audio;
 use crate::battle::BattleScene;
+use crate::console::{Console, ConsoleEvent, HELP};
 use crate::dialogue::DialogueBox;
 use crate::game_over::{GameOverAction, GameOverScreen};
 use crate::input::{Action, InputState};
@@ -78,6 +79,8 @@ pub struct Game {
     fade: ScreenFade,
     input_locked: bool,
     pub show_debug: bool,
+    /// Debug console; only reachable with dev tools on.
+    console: Console,
 }
 
 impl Game {
@@ -86,6 +89,34 @@ impl Game {
         let state = GameState::new_game(&shared.config, &CharacterDef::load_all(&shared.game_dir));
         let start = StartAt::Spawn(shared.config.start_spawn.clone());
         Self::new(shared, texts, state, start, false)
+    }
+
+    /// A new game started from the command line in another room and/or
+    /// with a label (DESIGN.md §10).
+    pub fn new_game_at(shared: Shared, texts: Texts, start: &crate::DevStart) -> Self {
+        let config = &shared.config;
+        let mut state = GameState::new_game(config, &CharacterDef::load_all(&shared.game_dir));
+        let room = start
+            .room
+            .clone()
+            .unwrap_or_else(|| config.start_room.clone());
+        // An empty spawn name means "the room's first spawn" (world/mod.rs).
+        let spawn = start.spawn.clone().unwrap_or_else(|| {
+            let has_start_spawn = data::tiled::load_room(&shared.game_dir, &room)
+                .is_ok_and(|r| r.spawn(&config.start_spawn).is_some());
+            if has_start_spawn {
+                config.start_spawn.clone()
+            } else {
+                String::new()
+            }
+        });
+        state.current_room = room;
+        let mut game = Self::new(shared, texts, state, StartAt::Spawn(spawn), false);
+        if let Some(label) = &start.label {
+            // Queued after the room's own `on_load`, which runs first.
+            game.vm.queue_main(label, None);
+        }
+        game
     }
 
     /// Continues from a save. The room's `on_load` and ambient scripts run
@@ -131,6 +162,7 @@ impl Game {
                 audio.play_music(id);
             }
         }
+        let shared_painter = shared.painter.clone();
         let mut game = Self {
             shared,
             texts,
@@ -147,6 +179,7 @@ impl Game {
             fade: ScreenFade::default(),
             input_locked: false,
             show_debug: false,
+            console: Console::new(&shared_painter),
         };
         // The start room's RoomEntered event (on_load, ambient) is waiting.
         let events = game
@@ -205,9 +238,16 @@ impl Game {
 
     /// One frame. Returns `Some` when the game should be left.
     pub fn update(&mut self, input: &InputState, dt: f32) -> Option<GameExit> {
+        // While the console is open the game runs on, but sees no keys.
+        let idle = InputState::default();
+        let input = if self.update_console(input, dt) {
+            &idle
+        } else {
+            input
+        };
         self.state.play_time += f64::from(dt);
         self.audio.update(dt);
-        if input.pressed(Action::DebugOverlay) {
+        if self.shared.dev_tools && input.pressed(Action::DebugOverlay) {
             self.show_debug = !self.show_debug;
         }
 
@@ -239,7 +279,7 @@ impl Game {
             return self.update_menu(input);
         }
 
-        if input.pressed(Action::Reload) {
+        if self.shared.dev_tools && input.pressed(Action::Reload) {
             self.reload();
         }
 
@@ -275,6 +315,47 @@ impl Game {
             self.menu = Some(MenuStack::main(self.shared.painter.clone()));
         }
         None
+    }
+
+    // ---- Debug console ----
+
+    /// Opens, closes and runs the console. Returns whether it is open.
+    fn update_console(&mut self, input: &InputState, dt: f32) -> bool {
+        if !self.shared.dev_tools {
+            return false;
+        }
+        if !self.console.is_open() {
+            if input.pressed(Action::Console) {
+                self.console.open();
+                return true;
+            }
+            return false;
+        }
+        if let ConsoleEvent::Run(line) = self.console.update(dt) {
+            match line.as_str() {
+                "help" | "?" => {
+                    for l in HELP {
+                        self.console.print(*l, GRAY);
+                    }
+                }
+                "clear" => self.console.clear_output(),
+                _ => match (self.vm.main_busy(), self.vm.run_line(&line)) {
+                    (true, Ok(())) => self.console.print(
+                        "başka bir script bitince çalışacak / queued after the running script",
+                        GRAY,
+                    ),
+                    (false, Ok(())) => {}
+                    (_, Err(e)) => self
+                        .console
+                        .print_error(format!("{}: {}", e.col, e.message)),
+                },
+            }
+        }
+        self.console.is_open()
+    }
+
+    pub fn draw_console(&self) {
+        self.console.draw();
     }
 
     // ---- Menu and saving ----
@@ -673,7 +754,7 @@ fn load_scripts(game_dir: &Path) -> story::Program {
         .into_iter()
         .filter_map(|p| {
             let name = p.strip_prefix(game_dir).unwrap_or(&p).display().to_string();
-            match std::fs::read_to_string(&p) {
+            match data::vfs::read_to_string(&p) {
                 Ok(src) => Some((name, src)),
                 Err(e) => {
                     log::error!("{name}: okunamadı / could not read: {e}");
@@ -695,12 +776,8 @@ fn load_scripts(game_dir: &Path) -> story::Program {
 }
 
 fn collect_story_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
+    for path in data::vfs::list(dir) {
+        if data::vfs::is_dir(&path) {
             collect_story_files(&path, out);
         } else if path.extension().is_some_and(|e| e == "story") {
             out.push(path);

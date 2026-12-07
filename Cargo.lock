@@ -808,7 +808,10 @@ dependencies = [
  "data",
  "env_logger",
  "log",
+ "ron",
+ "serde_json",
  "story",
+ "thiserror",
 ]
 
 [[package]]

@@ -254,7 +254,7 @@ pub fn load_font(game_dir: &Path, name: &str, smooth: bool) -> Option<Font> {
         return None;
     }
     let path = game_dir.join("assets").join("fonts").join(name);
-    let bytes = match std::fs::read(&path) {
+    let bytes = match data::vfs::read(&path) {
         Ok(b) => b,
         Err(e) => {
             log::warn!(

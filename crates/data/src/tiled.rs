@@ -143,11 +143,11 @@ pub fn room_path(game_dir: &Path, room_id: &str) -> PathBuf {
 /// Loads `<game_dir>/rooms/<room_id>.tmj` and its external tilesets.
 pub fn load_room(game_dir: &Path, room_id: &str) -> Result<Room, DataError> {
     let path = room_path(game_dir, room_id);
-    let src = std::fs::read_to_string(&path).map_err(|source| DataError::Io {
+    let src = crate::vfs::read_to_string(&path).map_err(|source| DataError::Io {
         path: path.clone(),
         source,
     })?;
-    parse_room(&src, &path, room_id, &|p| std::fs::read_to_string(p))
+    parse_room(&src, &path, room_id, &|p| crate::vfs::read_to_string(p))
 }
 
 /// Parses `.tmj` text. `read_file` loads external tilesets; tests pass a fake.

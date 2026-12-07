@@ -296,12 +296,12 @@ impl EncounterDef {
         if let Some((src, path)) = read(game_dir, "encounters", id)? {
             return Self::from_ron_str(&src, &path, id).map(Some);
         }
-        if game_dir
-            .join("data")
-            .join("enemies")
-            .join(format!("{id}.ron"))
-            .exists()
-        {
+        if crate::vfs::is_file(
+            &game_dir
+                .join("data")
+                .join("enemies")
+                .join(format!("{id}.ron")),
+        ) {
             return Ok(Some(Self {
                 id: id.to_string(),
                 enemies: vec![id.to_string()],
@@ -431,7 +431,7 @@ fn read(
     id: &str,
 ) -> Result<Option<(String, std::path::PathBuf)>, DataError> {
     let path = game_dir.join("data").join(folder).join(format!("{id}.ron"));
-    match std::fs::read_to_string(&path) {
+    match crate::vfs::read_to_string(&path) {
         Ok(src) => Ok(Some((src, path))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(source) => Err(DataError::Io { path, source }),

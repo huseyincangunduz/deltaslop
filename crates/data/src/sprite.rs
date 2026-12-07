@@ -64,7 +64,7 @@ impl SpriteSheet {
     }
 
     pub fn load(path: &Path) -> Result<Self, DataError> {
-        let src = std::fs::read_to_string(path).map_err(|source| DataError::Io {
+        let src = crate::vfs::read_to_string(path).map_err(|source| DataError::Io {
             path: path.to_path_buf(),
             source,
         })?;

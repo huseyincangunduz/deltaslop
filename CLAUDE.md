@@ -20,11 +20,11 @@ Savaş sistemi ayrıca `docs/COMBAT.md`'de ve **taslak** halindedir: M7'ye kadar
 - Her yeni script komutu için: parser testi + interpreter testi + `games/demo` içinde bir kullanım örneği.
 
 ## Komutlar
-- Çalıştır: `cargo run -p runner -- games/demo`
+- Çalıştır: `cargo run -p runner -- games/demo` (paketten: `... -- games/demo/build/game.pak`; doğrudan bir odada: `--start-room ev --start-label <label>`)
 - Linux bağımlılığı (ses): ALSA geliştirme paketi (Fedora `alsa-lib-devel`, Debian/Ubuntu `libasound2-dev`)
 - Test: `cargo test --workspace`
 - Çeviri id'leri/tabloları: `cargo run -p tools -- lang-extract games/demo`
-- (M8 sonrası) Paketle/kontrol: `cargo run -p tools -- pack games/demo`, `... -- check games/demo`
+- Paketle/kontrol: `cargo run -p tools -- check games/demo`, `... -- pack games/demo`
 
 ## Öğrenme notu
 Repo sahibi Rust öğreniyor. Rust'a özgü, alışılmadık bir kalıp (lifetime, trait object, `Rc<RefCell<>>`, makro vb.) kullandığında kodun yanına bunun neden seçildiğini anlatan kısa bir yorum ekle.

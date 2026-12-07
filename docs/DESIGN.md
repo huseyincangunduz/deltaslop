@@ -201,12 +201,12 @@ Duygu **yalnızca anlatıya aittir**: portreleri, boydan görselleri ve diyalogl
 | `facing` | enum | `spawn` için, varsayılan `down`: karakterlerin doğduğunda baktığı yön |
 | `ambient` | string | Oda yüklenince ambiyans kanalında başlayan label (§2.3) |
 
-**`spawn` objeleri** normal oynanışta görünmez ve çarpışmaya katılmaz (F1 debug overlay'de gösterilir). `teleport <oda> <spawn_id>` ile ya da bir kapıdan geçince parti o karede, spawn'ın `facing` yönüne bakarak doğar. Takipçiler liderle aynı kareden başlar. Spawn bulunamazsa haritanın (0,0) karesi kullanılır ve uyarı loglanır.
+**`spawn` objeleri** normal oynanışta görünmez ve çarpışmaya katılmaz (F1 debug overlay'de gösterilir). `teleport <oda> <spawn_id>` ile ya da bir kapıdan geçince parti o karede, spawn'ın `facing` yönüne bakarak doğar. Takipçiler liderle aynı kareden başlar. Spawn bulunamazsa odanın ilk spawn'ı kullanılır, odada hiç spawn yoksa (0,0) karesi; ikisinde de uyarı loglanır.
 
 Odanın kendi property'leri: `music`, `on_load` (oda yüklenince çalışan label), `ambient`, `save_allowed`.
 
 ### 4.4 Derleme
-`deltaslop pack games/demo` → tüm `.tmj`, `.ron`, `.story` dosyalarını doğrular, parse eder ve `games/demo/build/game.pak` (postcard) üretir. Geliştirme sırasında motor ham dosyaları okur (**hot reload**: F5 ile oda/script yeniden yüklenir), dağıtımda `.pak` okur.
+`deltaslop pack games/demo` → önce `check` çalışır (hata varsa paket yapılmaz), sonra motorun okuduğu her dosya (`.tmj/.tsj/.ron/.story` ve görsel/ses/font: `.png/.wav/.ogg/.ttf/.otf`) oyun klasöründeki yoluyla `games/demo/build/game.pak`'a (postcard) yazılır; Tiled JSON boşluksuz yeniden yazılır. Başka türler (lisans `.txt`, Tiled proje dosyası...) alınmaz ve listelenir. `-o <dosya>` ile başka yere yazılır. Geliştirme sırasında motor ham dosyaları okur (**hot reload**: F5 ile oda/script yeniden yüklenir), dağıtımda `.pak` okur: `runner game.pak`, içinde `game.pak` olan bir klasör, ya da argümansız (exe'nin yanındaki `game.pak`). Motorun bütün okumaları `data::vfs`'ten geçer; paket bağlıysa oyun kökü altındaki yollar paketten gelir, kayıt klasörü her zaman diskten.
 
 ---
 
@@ -415,10 +415,12 @@ Bu arayüz sabit kaldığı sürece savaşın iç detayları motorun diğer kıs
 ---
 
 ## 10. Debug ve Geliştirici Araçları
+Geliştirici araçları (F1, F5, konsol) ham oyun klasöründen çalışırken açıktır; `.pak`'tan çalışırken kapalıdır, `--debug` ile açılır.
 - `F1` debug overlay: FPS, aktif oda, oyuncu konumu, çarpışma kutuları, obje ID'leri.
 - `F5` hot reload (oda + scriptler).
-- `~` konsol: `jump <label>`, `set flags.x = 1`, `teleport ...`, `give item ...`, `battle ...` — script komutlarının aynısı.
-- `--start-room <id>` / `--start-label <label>` CLI argümanları.
+- `` ` `` veya `F12` konsol (Esc/F12 kapatır): her satır tek satırlık bir script komutudur ve ana kanalda çalışır: `jump <label>`, `set flags.x = 1`, `teleport ...`, `give item ...`, `battle ...`. Blok açan komutlar (`menu:`, `if ...:`) olmaz. Ayrıca `help`, `clear`; ↑/↓ geçmiş. Konsol açıkken oyun tuş almadan çalışmaya devam eder.
+- `--start-room <oda>[/<spawn>]` / `--start-label <label>` CLI argümanları: başlık ekranı atlanır, yeni oyun o odada başlar (spawn yazılmazsa `start_spawn`, o odada yoksa ilk spawn) ve/veya label odanın `on_load`'undan sonra çalışır.
+- `deltaslop check <oyun>`: script/veri parse hataları, tanımsız label, olmayan oda/spawn/karakter/savaş/düşman/desen/para birimi, tekrarlanan `#line` id, ambiyansta yasak komut → **hata** (çıkış kodu 1). Eksik görsel/ses/font, eksik çeviri, adı olmayan eşya, bilinmeyen konuşmacı/duygu → **uyarı**.
 
 ---
 

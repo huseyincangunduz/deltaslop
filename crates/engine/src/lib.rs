@@ -3,6 +3,7 @@
 pub mod assets;
 pub mod audio;
 pub mod battle;
+pub mod console;
 pub mod dialogue;
 pub mod game;
 pub mod game_over;
@@ -42,6 +43,27 @@ pub fn window_conf(game: &GameConfig) -> Conf {
     }
 }
 
+/// Skip the title and start a new game here (`--start-room`,
+/// `--start-label`, DESIGN.md §10).
+#[derive(Debug, Clone, Default)]
+pub struct DevStart {
+    /// Room to start in; `None` = `game.ron`'s `start_room`.
+    pub room: Option<String>,
+    /// Spawn in that room; `None` = `start_spawn` if the room has it,
+    /// else the room's first spawn.
+    pub spawn: Option<String>,
+    /// Label to run once the room is entered.
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RunOptions {
+    pub start: Option<DevStart>,
+    /// F1 overlay, F5 reload and the `~` console. On for raw game folders,
+    /// off for packed games unless `--debug` is given.
+    pub dev_tools: bool,
+}
+
 /// What every scene needs. Cheap to clone (the config is small, the font
 /// is a shared handle).
 #[derive(Clone)]
@@ -53,6 +75,7 @@ pub struct Shared {
     pub settings_path: PathBuf,
     /// Choosable languages: (locale, its own name), source language first.
     pub languages: Vec<(String, String)>,
+    pub dev_tools: bool,
 }
 
 impl Shared {
@@ -82,7 +105,7 @@ enum Scene {
 }
 
 /// Main loop. Runs until the window is closed or Quit is chosen.
-pub async fn run(game_dir: PathBuf, config: GameConfig) {
+pub async fn run(game_dir: PathBuf, config: GameConfig, options: RunOptions) {
     log::info!("starting \"{}\"", config.title);
 
     let screen = VirtualScreen::new();
@@ -116,6 +139,7 @@ pub async fn run(game_dir: PathBuf, config: GameConfig) {
         store,
         settings_path,
         languages,
+        dev_tools: options.dev_tools,
     };
 
     let title = |lang: &str, selected: Option<usize>| {
@@ -135,7 +159,14 @@ pub async fn run(game_dir: PathBuf, config: GameConfig) {
             None => Game::new_game(shared.clone(), texts),
         }))
     };
-    let mut scene = title(&lang, None);
+    let mut scene = match &options.start {
+        Some(start) => Scene::Playing(Box::new(Game::new_game_at(
+            shared.clone(),
+            shared.texts(&lang),
+            start,
+        ))),
+        None => title(&lang, None),
+    };
 
     loop {
         // Clamp so a long stall (window drag, breakpoint) doesn't teleport anything.
@@ -181,6 +212,7 @@ pub async fn run(game_dir: PathBuf, config: GameConfig) {
                 if game.show_debug {
                     draw_debug_text(&input, game);
                 }
+                game.draw_console();
             }
         }
         screen.present();

@@ -99,7 +99,7 @@ impl CharacterDef {
     /// [`CharacterDef::fallback`] and a warning; a broken file is an error.
     pub fn load(game_dir: &Path, id: &str) -> Result<Self, DataError> {
         let path = character_path(game_dir, id);
-        match std::fs::read_to_string(&path) {
+        match crate::vfs::read_to_string(&path) {
             Ok(src) => Self::from_ron_str(&src, &path, id),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 log::warn!(
@@ -116,16 +116,12 @@ impl CharacterDef {
     /// logged and skipped (they get defaults when used).
     pub fn load_all(game_dir: &Path) -> Vec<Self> {
         let dir = game_dir.join("data").join("characters");
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            return Vec::new();
-        };
-        let mut defs: Vec<Self> = entries
-            .flatten()
-            .map(|e| e.path())
+        let mut defs: Vec<Self> = crate::vfs::list(&dir)
+            .into_iter()
             .filter(|p| p.extension().is_some_and(|e| e == "ron"))
             .filter_map(|p| {
                 let id = p.file_stem()?.to_str()?.to_string();
-                match std::fs::read_to_string(&p) {
+                match crate::vfs::read_to_string(&p) {
                     Ok(src) => Self::from_ron_str(&src, &p, &id)
                         .map_err(|e| log::error!("{e}"))
                         .ok(),

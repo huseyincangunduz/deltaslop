@@ -280,13 +280,30 @@ impl Explore {
     fn enter_room(&mut self, room: Room, start: StartAt) {
         let (tile, facing) = match start {
             StartAt::Tile(tile, facing) => (tile, facing),
-            StartAt::Spawn(spawn) => room.spawn(&spawn).unwrap_or_else(|| {
-                log::warn!(
-                    "oda '{}': spawn '{spawn}' bulunamadı, (0,0) kullanılıyor / spawn not found, using (0,0)",
-                    room.id
-                );
-                ((0, 0), Dir::Down)
-            }),
+            // A missing spawn (or an empty name, `--start-room` without
+            // one) falls back to the room's first spawn, then to (0,0).
+            StartAt::Spawn(spawn) => match room.spawn(&spawn) {
+                Some(found) => found,
+                None => match room.first_spawn() {
+                    Some((first, tile, facing)) => {
+                        if !spawn.is_empty() {
+                            log::warn!(
+                                "oda '{}': spawn '{spawn}' bulunamadı, ilk spawn '{first}' kullanılıyor / \
+                                 spawn not found, using the first spawn",
+                                room.id
+                            );
+                        }
+                        (tile, facing)
+                    }
+                    None => {
+                        log::warn!(
+                            "oda '{}': hiç spawn yok, (0,0) kullanılıyor / no spawn at all, using (0,0)",
+                            room.id
+                        );
+                        ((0, 0), Dir::Down)
+                    }
+                },
+            },
         };
         self.movers.teleport(tile, facing);
         // Walks of the old room's actors can never finish; release their scripts.

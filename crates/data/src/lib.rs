@@ -13,6 +13,7 @@ pub mod save;
 pub mod sprite;
 pub mod state;
 pub mod tiled;
+pub mod vfs;
 
 pub use battle::{
     Aim, AutoShotDef, BattleSettings, EmitFrom, Emitter, EncounterDef, EnemyDef, EnemySoulDef,

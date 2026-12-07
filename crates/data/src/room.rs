@@ -239,6 +239,15 @@ impl Room {
             .map(|o| ((o.rect.x, o.rect.y), o.facing()))
     }
 
+    /// The first `spawn` object in the file, as `(id, tile, facing)`; the
+    /// fallback when a named spawn is missing.
+    pub fn first_spawn(&self) -> Option<(&str, (i32, i32), Dir)> {
+        self.objects
+            .iter()
+            .find(|o| o.kind == ObjectKind::Spawn)
+            .map(|o| (o.id.as_str(), (o.rect.x, o.rect.y), o.facing()))
+    }
+
     /// A non-empty string property of the room itself (`on_load`, `music`...).
     pub fn properties_str(&self, name: &str) -> Option<String> {
         prop_str(&self.properties, name)
@@ -266,6 +275,22 @@ mod tests {
                 .map(|(k, v)| (k.to_string(), v.clone()))
                 .collect(),
         }
+    }
+
+    #[test]
+    fn first_spawn_skips_other_objects() {
+        let mut room = Room::empty("r", 4, 3, 32);
+        assert_eq!(room.first_spawn(), None);
+        room.objects.push(obj("masa", ObjectKind::Decor, 0, 0, &[]));
+        room.objects.push(obj(
+            "a",
+            ObjectKind::Spawn,
+            2,
+            1,
+            &[("facing", PropValue::String("left".into()))],
+        ));
+        room.objects.push(obj("b", ObjectKind::Spawn, 3, 2, &[]));
+        assert_eq!(room.first_spawn(), Some(("a", (2, 1), Dir::Left)));
     }
 
     #[test]

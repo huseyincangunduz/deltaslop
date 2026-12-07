@@ -700,3 +700,26 @@ fn pipes_format_interpolated_values() {
         ]
     );
 }
+
+#[test]
+fn console_line_runs_like_a_script() {
+    let mut vm = vm("label hedef:\n    set flags.geldi = true\n");
+    let mut s = state();
+    vm.run_line("set flags.x = 2 + 3").unwrap();
+    vm.run_line("give item elma 2").unwrap();
+    vm.run_line("jump hedef").unwrap();
+    let cmds = drive(&mut vm, &mut s, &[]);
+    assert_eq!(s.flags.get("x"), Some(&Value::Int(5)));
+    assert_eq!(s.item_count("elma"), 2);
+    assert_eq!(s.flags.get("geldi"), Some(&Value::Bool(true)));
+    assert!(cmds.iter().any(|c| matches!(c, Command::MainFinished)));
+
+    // Errors point at the typed line, and nothing runs.
+    let e = vm.run_line("set = 3").unwrap_err();
+    assert_eq!((e.file.as_str(), e.line), (CONSOLE_FILE, 1));
+    assert!(e.col <= 5, "{e}");
+    let e = vm.run_line("jump yok").unwrap_err();
+    assert!(e.message.contains("'yok'"), "{e}");
+    assert!(vm.run_line("if flags.x == 5:").is_err());
+    assert!(!vm.main_busy());
+}

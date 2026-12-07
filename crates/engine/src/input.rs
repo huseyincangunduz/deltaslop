@@ -31,11 +31,13 @@ pub enum Action {
     /// A / S: control the previous / next member in battle.
     PrevMember,
     NextMember,
+    /// ` or F12: debug console.
+    Console,
 }
 
 impl Action {
     /// All actions, in index order. Used to iterate and to size arrays.
-    pub const ALL: [Action; 13] = [
+    pub const ALL: [Action; 14] = [
         Action::Up,
         Action::Down,
         Action::Left,
@@ -49,6 +51,7 @@ impl Action {
         Action::CycleLeader,
         Action::PrevMember,
         Action::NextMember,
+        Action::Console,
     ];
     pub const COUNT: usize = Self::ALL.len();
 
@@ -85,6 +88,7 @@ impl Default for KeyBindings {
                 Action::CycleLeader => vec![F2],
                 Action::PrevMember => vec![A],
                 Action::NextMember => vec![S],
+                Action::Console => vec![GraveAccent, F12],
             }
         });
         Self { keys }

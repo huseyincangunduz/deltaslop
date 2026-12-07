@@ -18,8 +18,9 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use data::{Dir, GameState, SavePolicy, Value};
 
 use crate::ast::*;
+use crate::error::ScriptError;
 use crate::eval::{eval, ObjectRef, Scope};
-use crate::parser::parse_expr;
+use crate::parser::{parse_expr, parse_file};
 
 pub type ThreadId = u32;
 
@@ -218,7 +219,12 @@ pub struct Vm {
     pipes: HashMap<String, Pipe>,
     /// Money units (`game.ron`): id → worth in the smallest unit.
     currency: HashMap<String, u64>,
+    /// Lines run from the debug console so far; names their labels.
+    console_runs: u32,
 }
+
+/// File name console lines are parsed under (shows up in error messages).
+pub const CONSOLE_FILE: &str = "konsol";
 
 impl Vm {
     pub fn new(program: Program, emotions: Vec<String>) -> Self {
@@ -233,7 +239,50 @@ impl Vm {
             lost_battle: None,
             pipes: HashMap::new(),
             currency: HashMap::new(),
+            console_runs: 0,
         }
+    }
+
+    /// Debug console (DESIGN.md §10): runs one line of script on the main
+    /// channel, exactly as if it were written in a label, e.g.
+    /// `set flags.x = 1`, `jump bahce_giris`, `give item elma 2`,
+    /// `teleport ev kapi`, `battle haydut`. It waits in the main queue
+    /// like any script. A line that does not parse, or names an unknown
+    /// label, is returned as an error and nothing runs.
+    pub fn run_line(&mut self, line: &str) -> Result<(), ScriptError> {
+        let line = line.trim();
+        self.console_runs += 1;
+        let label = format!("__konsol_{}", self.console_runs);
+        // The line goes inside a label, one indent deep (4 spaces).
+        const INDENT: usize = 4;
+        let src = format!("label {label}:\n{}{line}\n", " ".repeat(INDENT));
+        let fix = |mut e: ScriptError| {
+            // Point at the typed line, not the wrapper around it.
+            e.line = 1;
+            e.col = e.col.saturating_sub(INDENT).max(1);
+            e
+        };
+        parse_file(&mut self.program, CONSOLE_FILE, &src).map_err(fix)?;
+        let block = self.program.labels[&label].block;
+        for stmt in &self.program.blocks[block] {
+            let target = match &stmt.kind {
+                StmtKind::Jump(l) | StmtKind::Call(l) => Some(l),
+                StmtKind::Ambient { label, .. } => Some(label),
+                _ => None,
+            };
+            if let Some(t) = target.filter(|t| !self.program.labels.contains_key(*t)) {
+                let e = ScriptError::new(
+                    CONSOLE_FILE,
+                    1,
+                    stmt.pos.col.saturating_sub(INDENT).max(1),
+                    format!("tanımsız label '{t}' / unknown label"),
+                );
+                self.program.labels.remove(&label);
+                return Err(e);
+            }
+        }
+        self.queue_main(&label, None);
+        Ok(())
     }
 
     /// Adds or replaces the text pipe `name` (`{var:x|name}`).

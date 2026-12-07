@@ -173,7 +173,7 @@ impl GameConfig {
     /// ignoring the author's settings would be more confusing than stopping.
     pub fn load(game_dir: &Path) -> Result<Self, DataError> {
         let path = game_dir.join(GAME_CONFIG_FILE);
-        match std::fs::read_to_string(&path) {
+        match crate::vfs::read_to_string(&path) {
             Ok(src) => Self::from_ron_str(&src, &path),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 log::warn!(

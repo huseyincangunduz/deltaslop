@@ -43,7 +43,7 @@ impl TextureCache {
         let locales: Vec<&str> = self.locales.iter().map(String::as_str).collect();
         data::lang::localized_candidates(path, &locales)
             .into_iter()
-            .find(|p| p.exists())
+            .find(|p| data::vfs::is_file(p))
     }
 
     /// Changes the preferred languages; cached images are dropped so they
@@ -62,7 +62,7 @@ impl TextureCache {
 }
 
 fn load(path: &Path) -> Option<Texture2D> {
-    let bytes = match std::fs::read(path) {
+    let bytes = match data::vfs::read(path) {
         Ok(b) => b,
         Err(e) => {
             log::warn!(

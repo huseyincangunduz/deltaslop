@@ -25,15 +25,12 @@ pub fn lang_dir(game_dir: &Path, locale: &str) -> PathBuf {
 pub fn available_locales(game_dir: &Path, config: &GameConfig) -> Vec<String> {
     let mut out = vec![config.source_lang.clone()];
     let listed: Vec<String> = if config.languages.is_empty() {
-        let mut found: Vec<String> = std::fs::read_dir(game_dir.join("lang"))
+        // `list` is already sorted.
+        crate::vfs::list(&game_dir.join("lang"))
             .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| e.path().is_dir())
-            .filter_map(|e| e.file_name().to_str().map(String::from))
-            .collect();
-        found.sort();
-        found
+            .filter(|p| crate::vfs::is_dir(p))
+            .filter_map(|p| p.file_name()?.to_str().map(String::from))
+            .collect()
     } else {
         config.languages.clone()
     };
@@ -55,17 +52,13 @@ pub fn parse_table(src: &str, path: &Path) -> Result<HashMap<String, String>, Da
 /// first and warns. Empty texts are dropped (= not translated yet).
 pub fn load_table(game_dir: &Path, locale: &str) -> HashMap<String, String> {
     let dir = lang_dir(game_dir, locale);
-    let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
+    let paths: Vec<PathBuf> = crate::vfs::list(&dir)
         .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e == "ron"))
         .collect();
-    paths.sort();
     let mut table = HashMap::new();
     for path in paths {
-        let parsed = std::fs::read_to_string(&path)
+        let parsed = crate::vfs::read_to_string(&path)
             .map_err(|source| DataError::Io {
                 path: path.clone(),
                 source,
