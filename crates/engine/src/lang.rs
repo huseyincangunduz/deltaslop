@@ -117,6 +117,32 @@ impl Texts {
             .join(join_char_mut)
     }
 
+    /// Formats an amount like the menu does (`1234` → `123 altın 4 gümüş`),
+    /// for the scripts' `{var:x|money}` pipe. It copies what it needs, so
+    /// it does not borrow `self` and can live inside the interpreter;
+    /// `move` hands those copies to the closure.
+    pub fn money_formatter(&self, config: &GameConfig) -> impl Fn(u64) -> String + 'static {
+        let units = config.currency.clone();
+        let names: HashMap<String, String> = units
+            .iter()
+            .map(|c| {
+                let name = self.get(&format!("currency_{}", c.id)).unwrap_or(&c.id);
+                (c.id.clone(), name.to_string())
+            })
+            .collect();
+        move |amount| {
+            let parts = split_money(amount, &units);
+            if parts.is_empty() {
+                return amount.to_string();
+            }
+            parts
+                .iter()
+                .map(|(id, n)| format!("{n} {}", names.get(id).unwrap_or(id)))
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+    }
+
     /// Table for the interpreter: `None` in the source language, where
     /// scripts are shown as written.
     pub fn script_table(&self) -> Option<HashMap<String, String>> {

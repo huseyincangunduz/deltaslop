@@ -19,16 +19,16 @@
     "bahce_007": "Save rules",
     // Para ne durumda?
     "bahce_008": "How's our money?",
-    // {var:money} altının var. Zengin oldun!
-    "bahce_009": "You have {var:money} gold. You're rich!",
-    // Sadece {var:money} altın mı? Kanepenin altına bir bak.
-    "bahce_010": "Only {var:money} gold? Look under the sofa.",
+    // {var:money|money} paran var. Zengin oldun!
+    "bahce_009": "You have {var:money|money}. You're rich!",
+    // Sadece {var:money|money} mı? Kanepenin altına bir bak.
+    "bahce_010": "Only {var:money|money}? Look under the sofa.",
     // Cebin boş görünüyor. Evdeki kanepenin altına baktın mı?
     "bahce_011": "Your pockets look empty. Did you look under the sofa in the house?",
     // Sana borcum vardı
     "bahce_012": "I owed you something",
-    // 50 altın, tamam. Kalan: {var:money}.
-    "bahce_013": "50 gold, all right. Left: {var:money}.",
+    // 5 altın, tamam. Kalan: {var:money|money}.
+    "bahce_013": "5 gold, all right. Left: {var:money|money}.",
     // Önemli değil, sonra ödersin.
     "bahce_014": "Never mind, pay me later.",
     // Görüşürüz

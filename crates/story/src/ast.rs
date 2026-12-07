@@ -150,8 +150,15 @@ pub enum StmtKind {
         id: String,
         count: u32,
     },
-    GiveMoney(u64),
-    TakeMoney(u64),
+    /// `give money <n> [unit]`: `unit: None` = the smallest unit.
+    GiveMoney {
+        amount: u64,
+        unit: Option<String>,
+    },
+    TakeMoney {
+        amount: u64,
+        unit: Option<String>,
+    },
     GiveExp {
         amount: u64,
         who: Option<String>,

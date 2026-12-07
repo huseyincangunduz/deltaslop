@@ -23,6 +23,13 @@ use crate::parser::parse_expr;
 
 pub type ThreadId = u32;
 
+/// A text pipe: `{var:money|money}` runs the `money` pipe on the value.
+/// `Box<dyn Fn>` is a closure stored on the heap behind a pointer, so
+/// pipes of different closure types fit in one map; the engine registers
+/// them (the story crate knows nothing about money formatting or fonts).
+/// `None` means the pipe cannot handle that value.
+pub type Pipe = Box<dyn Fn(&Value) -> Option<String>>;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct MenuChoice {
     pub text: String,
@@ -207,6 +214,10 @@ pub struct Vm {
     /// A battle was lost without an `on lose:` block: game over on the
     /// next update.
     lost_battle: Option<GameOverBy>,
+    /// Text pipes by name, see [`Pipe`].
+    pipes: HashMap<String, Pipe>,
+    /// Money units (`game.ron`): id → worth in the smallest unit.
+    currency: HashMap<String, u64>,
 }
 
 impl Vm {
@@ -220,7 +231,19 @@ impl Vm {
             translations: None,
             warned: HashSet::new(),
             lost_battle: None,
+            pipes: HashMap::new(),
+            currency: HashMap::new(),
         }
+    }
+
+    /// Adds or replaces the text pipe `name` (`{var:x|name}`).
+    pub fn set_pipe(&mut self, name: &str, pipe: Pipe) {
+        self.pipes.insert(name.to_string(), pipe);
+    }
+
+    /// Money units for `give/take money <n> <unit>`: (id, worth).
+    pub fn set_currency(&mut self, units: impl IntoIterator<Item = (String, u64)>) {
+        self.currency = units.into_iter().collect();
     }
 
     /// Sets the active language's table (`None` = the source language).
@@ -384,6 +407,8 @@ impl Vm {
                 stopped_ambient: &mut stopped_ambient,
                 emitted: &mut emitted,
                 game_over: &mut game_over,
+                pipes: &self.pipes,
+                currency: &self.currency,
             };
             ctx.run(t);
         }
@@ -466,6 +491,8 @@ struct Exec<'a> {
     emitted: &'a mut Vec<String>,
     /// Set by `game_over`.
     game_over: &'a mut Option<GameOverBy>,
+    pipes: &'a HashMap<String, Pipe>,
+    currency: &'a HashMap<String, u64>,
 }
 
 /// The thread that ran `game_over`.
@@ -594,7 +621,9 @@ impl Exec<'_> {
         text.to_string()
     }
 
-    /// Replaces `{var:path}` in text with the value of `path`.
+    /// Replaces `{var:expr}` in text with the value of `expr`, passed
+    /// through any pipes after it: `{var:money|money}`. An unknown pipe or
+    /// one that cannot handle the value is skipped with a warning.
     fn interpolate(&self, t: &Thread, stmt: &Stmt, text: &str) -> String {
         let mut out = String::with_capacity(text.len());
         let mut rest = text;
@@ -606,11 +635,28 @@ impl Exec<'_> {
                 return out;
             };
             let path = &after[..end];
-            match parse_expr(self.program.file_name(stmt.pos), path)
+            let mut parts = path.split('|');
+            let expr = parts.next().unwrap_or_default();
+            match parse_expr(self.program.file_name(stmt.pos), expr)
                 .map_err(|e| e.message)
                 .and_then(|e| self.eval(t, &e))
             {
-                Ok(v) => out.push_str(&v.to_string()),
+                Ok(mut v) => {
+                    for name in parts.map(str::trim) {
+                        match self.pipes.get(name).map(|pipe| pipe(&v)) {
+                            Some(Some(s)) => v = Value::Str(s),
+                            Some(None) => self.warn(
+                                stmt,
+                                &format!("{{var:{path}}}: '{name}' bu değeri biçimlendiremez ({}) / pipe cannot format a {}", v.type_name(), v.type_name()),
+                            ),
+                            None => self.warn(
+                                stmt,
+                                &format!("{{var:{path}}}: bilinmeyen pipe '{name}' / unknown pipe"),
+                            ),
+                        }
+                    }
+                    out.push_str(&v.to_string());
+                }
                 Err(e) => self.warn(stmt, &format!("{{var:{path}}}: {e}")),
             }
             rest = &after[end + 1..];
@@ -857,10 +903,14 @@ impl Exec<'_> {
                     );
                 }
             }
-            StmtKind::GiveMoney(n) => self.state.wallet = self.state.wallet.saturating_add(*n),
-            StmtKind::TakeMoney(n) => {
-                let taken = self.state.take_money(*n);
-                if taken < *n {
+            StmtKind::GiveMoney { amount, unit } => {
+                let n = self.in_smallest_unit(stmt, *amount, unit.as_deref());
+                self.state.wallet = self.state.wallet.saturating_add(n);
+            }
+            StmtKind::TakeMoney { amount, unit } => {
+                let n = self.in_smallest_unit(stmt, *amount, unit.as_deref());
+                let taken = self.state.take_money(n);
+                if taken < n {
                     self.warn(
                         stmt,
                         &format!("{n} para istendi, {taken} vardı / only had {taken}"),
@@ -947,6 +997,27 @@ impl Exec<'_> {
             StmtKind::Emit(event) => self.emitted.push(event.clone()),
         }
         Ok(())
+    }
+
+    /// `25 altın` → 250 if an altın is worth 10. An unknown unit counts as
+    /// the smallest one, with a warning.
+    fn in_smallest_unit(&self, stmt: &Stmt, amount: u64, unit: Option<&str>) -> u64 {
+        let Some(unit) = unit else {
+            return amount;
+        };
+        match self.currency.get(unit) {
+            Some(&worth) => amount.saturating_mul(worth),
+            None => {
+                self.warn(
+                    stmt,
+                    &format!(
+                        "'{unit}' game.ron'daki para birimlerinden biri değil, en küçük birim sayıldı / \
+                         not a currency in game.ron, counted as the smallest unit"
+                    ),
+                );
+                amount
+            }
+        }
     }
 
     fn label(&self, name: &str) -> Result<BlockId, String> {

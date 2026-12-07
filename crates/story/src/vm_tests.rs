@@ -664,3 +664,39 @@ fn battle_is_forbidden_on_the_ambient_channel() {
         .collect();
     assert_eq!(cmds, [Command::Sfx("kus".into())]);
 }
+
+#[test]
+fn money_units() {
+    let mut v = vm("label a:\n    give money 25 altın\n    give money 3\n    take money 1 altın\n    give money 2 bakır\n");
+    v.set_currency([("altın".to_string(), 10), ("gümüş".to_string(), 1)]);
+    let mut s = state();
+    v.queue_main("a", None);
+    drive(&mut v, &mut s, &[]);
+    // 250 + 3 - 10, and the unknown `bakır` counts as the smallest unit.
+    assert_eq!(s.wallet, 245);
+}
+
+#[test]
+fn pipes_format_interpolated_values() {
+    let src = "label a:\n    give money 1234\n    ada \"{var:money|para} / {var:money} / {var:money|para|kalin}\"\n    ada \"{var:money|yok} {var:\\\"x\\\"|para}\"\n";
+    let mut v = vm(src);
+    v.set_pipe(
+        "para",
+        Box::new(|v| match v {
+            Value::Int(n) => Some(format!("{} altın", n / 10)),
+            _ => None,
+        }),
+    );
+    v.set_pipe("kalin", Box::new(|v| Some(format!("*{v}*"))));
+    let mut s = state();
+    v.queue_main("a", None);
+    let cmds = drive(&mut v, &mut s, &[]);
+    assert_eq!(
+        says(&cmds),
+        [
+            "123 altın / 1234 / *123 altın*",
+            // Unknown pipe, or a value the pipe cannot take: left as it is.
+            "1234 x"
+        ]
+    );
+}

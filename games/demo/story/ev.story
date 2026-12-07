@@ -20,8 +20,10 @@ label kanepe:
     if room.picked:
         narrator "Burada başka bir şey yok."  #line:ev_002
     else:
-        give money 250
-        narrator "Kanepenin altında 250 altın buldun!"  #line:ev_003
+        # Birim yazılırsa motor çevirir (game.ron: currency). Birimsiz
+        # `give money 250` en küçük birim demektir.
+        give money 25 altın
+        narrator "Kanepenin altında 25 altın buldun!"  #line:ev_003
         set room.picked = true
 
 label masa:

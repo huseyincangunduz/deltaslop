@@ -429,13 +429,12 @@ impl Parser<'_> {
                         }
                     }
                     "money" => {
-                        // let currency_given = c.name("para birimi / currency")?.as_str();
-                        // let currency = if c.at_end() { "altın" } else { currency_given };
-                        let n = c.int("miktar / amount")?.max(0) as u64;
+                        let amount = c.int("miktar / amount")?.max(0) as u64;
+                        let unit = if c.at_end() { None } else { Some(c.name("para birimi / currency")?) };
                         if give {
-                            StmtKind::GiveMoney(n)
+                            StmtKind::GiveMoney { amount, unit }
                         } else {
-                            StmtKind::TakeMoney(n)
+                            StmtKind::TakeMoney { amount, unit }
                         }
                     }
                     "exp" if give => {
@@ -1304,8 +1303,20 @@ label haydut_savasi:
             }
         );
         // let currency = "altın";
-        assert_eq!(one("give money 250"), StmtKind::GiveMoney(250));
-        assert_eq!(one("take money 5"), StmtKind::TakeMoney(5));
+        assert_eq!(
+            one("give money 250"),
+            StmtKind::GiveMoney {
+                amount: 250,
+                unit: None
+            }
+        );
+        assert_eq!(
+            one("take money 5 altın"),
+            StmtKind::TakeMoney {
+                amount: 5,
+                unit: Some("altın".into())
+            }
+        );
         assert_eq!(
             one("give exp 40"),
             StmtKind::GiveExp {

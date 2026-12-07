@@ -36,16 +36,18 @@ label deniz_konus:
         "Kayıt kuralları":  #line:bahce_007
             call kayit_kurallari
         "Para ne durumda?":  #line:bahce_008
+            # `money` en küçük birim cinsinden bir sayıdır (burada 250 = 25 altın).
+            # `|money` pipe'ı onu menüdeki gibi yazar: "24 altın 5 gümüş".
             if money >= 250:
-                deniz "{var:money} altının var. Zengin oldun!"  #line:bahce_009
+                deniz "{var:money|money} paran var. Zengin oldun!"  #line:bahce_009
             elif money > 0:
-                deniz "Sadece {var:money} altın mı? Kanepenin altına bir bak."  #line:bahce_010
+                deniz "Sadece {var:money|money} mı? Kanepenin altına bir bak."  #line:bahce_010
             else:
                 deniz "Cebin boş görünüyor. Evdeki kanepenin altına baktın mı?"  #line:bahce_011
         "Sana borcum vardı":  #line:bahce_012
             if money >= 50:
-                take money 50
-                deniz "50 altın, tamam. Kalan: {var:money}."  #line:bahce_013
+                take money 5 altın
+                deniz "5 altın, tamam. Kalan: {var:money|money}."  #line:bahce_013
             else:
                 deniz "Önemli değil, sonra ödersin."  #line:bahce_014
         "Görüşürüz":  #line:bahce_015

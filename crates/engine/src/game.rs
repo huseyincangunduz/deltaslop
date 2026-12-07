@@ -118,6 +118,8 @@ impl Game {
         let config = &shared.config;
         let mut vm = Vm::new(load_scripts(game_dir), config.emotions.clone());
         vm.set_translations(texts.script_table());
+        vm.set_currency(config.currency.iter().map(|c| (c.id.clone(), c.value)));
+        set_pipes(&mut vm, &texts, config);
         let explore = Explore::new(game_dir, config, &mut state, start, texts.asset_locales());
         let mut dialogue = DialogueBox::new(game_dir, shared.painter.clone(), config.text_speed);
         dialogue.set_locales(texts.asset_locales());
@@ -166,6 +168,7 @@ impl Game {
         self.texts = self.shared.switch_lang(locale);
         self.state.lang = locale.to_string();
         self.vm.set_translations(self.texts.script_table());
+        set_pipes(&mut self.vm, &self.texts, &self.shared.config);
         self.explore.set_locales(self.texts.asset_locales());
         self.dialogue.set_locales(self.texts.asset_locales());
         self.novel.set_locales(self.texts.asset_locales());
@@ -635,6 +638,21 @@ impl Game {
         ));
         lines
     }
+}
+
+/// Text pipes for `{var:x|pipe}` in scripts. Registered again when the
+/// language changes, so names follow it.
+fn set_pipes(vm: &mut Vm, texts: &Texts, config: &data::GameConfig) {
+    let money = texts.money_formatter(config);
+    vm.set_pipe(
+        "money",
+        Box::new(move |v| match v {
+            // Negative amounts show as 0: a wallet cannot go below it.
+            data::Value::Int(n) => Some(money((*n).max(0) as u64)),
+            data::Value::Float(f) => Some(money(f.max(0.0).round() as u64)),
+            _ => None,
+        }),
+    );
 }
 
 /// Loads every `.story` file under `<game_dir>/story`, in path order.

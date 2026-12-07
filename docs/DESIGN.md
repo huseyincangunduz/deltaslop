@@ -315,7 +315,7 @@ label haydut_savasi:
 - Label'lar tüm dosyalarda **global**dir; aynı ad iki kez tanımlanamaz. Bir label'ın sonuna gelindiğinde script biter (bir sonraki label'a geçilmez); `call` ile çağrıldıysa çağırana döner.
 - `show <kar>` duygu yazılmadan kullanılırsa karakterin o anki duygusu (`emotion`) gösterilir.
 - **ID'ler** (oda, spawn, label, müzik, eşya, karakter, encounter...) tırnaksız yazılır: harf, rakam ve `_` içerebilir (örn. `battle_01`). ID'nin sayı olması gerekmez. Tırnaklı yazım (`"battle_01"`) da kabul edilir. Tırnaklı string olarak yalnızca konuşma ve menü metinleri yazılır.
-- Metin içi biçimlendirme: `{b}kalın{/b}`, `{shake}titreyen{/shake}`, `{w=0.5}` (bekle), `{color=red}...{/color}`, `{var:flags.isim}`.
+- Metin içi biçimlendirme: `{b}kalın{/b}`, `{shake}titreyen{/shake}`, `{w=0.5}` (bekle), `{color=red}...{/color}`, `{var:flags.isim}`. `{var:...}` içindeki değer **pipe**'lardan geçirilebilir: `{var:money|money}` → "24 altın 5 gümüş" (menüdeki gibi, aktif dilde). Birden fazla pipe zincirlenebilir (`{var:x|a|b}`); pipe'ları motor tanımlar, şimdilik `money` var. Bilinmeyen pipe uyarıyla atlanır.
 
 ### 6.3 Komutlar (v1)
 
@@ -326,7 +326,7 @@ label haydut_savasi:
 | Diyalog | `<kar> "..."`, `show <kar> <duygu>`, `hide <kar>`, `novel:` bloğu, `bg <isim>` |
 | Dünya | `teleport <oda> <spawn_id>`, `move <obje> to <x> <y>`, `face <obje> <yön>`, `camera ...`, `fade in/out`, `lock_input` / `unlock_input` |
 | Parti | `join <kar>`, `leave <kar>`, `leader <kar>`, `outfit <kar> <varyasyon>`, `heal <kar\|party>` |
-| Eşya/para | `give item <id> [adet]`, `take item <id> [adet]`, `give money <n>`, `take money <n>`, `give exp <n> [kar]` (bkz. §3 EXP) |
+| Eşya/para | `give item <id> [adet]`, `take item <id> [adet]`, `give money <n> [birim]`, `take money <n> [birim]` (birim yoksa en küçük birim; `give money 25 altın` → altının değeri kadar çarpılır), `give exp <n> [kar]` (bkz. §3 EXP) |
 | Ambiyans | `ambient start <label>`, `ambient stop <label>` (§2.3) |
 | Kayıt | `save_point`, `save_mode anywhere\|points_only\|disabled`, `autosave` |
 | Ses | `music <id>`, `sfx <id>`, `stop music [fade]` |

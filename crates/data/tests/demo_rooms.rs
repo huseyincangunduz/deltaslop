@@ -122,9 +122,10 @@ fn demo_save_setup() {
     let config = GameConfig::load(&dir).unwrap();
     assert_eq!(config.save_mode, SavePolicy::Anywhere);
     assert!(config.save_slots >= 1);
+    // 1 altın = 10 gümüş (the smallest unit).
     assert_eq!(
-        split_money(250, &config.currency),
-        [("altın".to_string(), 250)]
+        split_money(255, &config.currency),
+        [("altın".to_string(), 25), ("gumus".to_string(), 5)]
     );
 
     // Both rooms have a save point with a sprite; the house forbids menu saves.

@@ -18,6 +18,7 @@
     "room_bahce": "Garden",
     "room_ev": "House",
     "currency_altın": "gold",
+    "currency_gumus": "silver",
 
     // Menus
     "new_game": "New Game",

@@ -415,7 +415,12 @@ impl MenuStack {
             h: p.line_h(),
         });
 
-        p.text(&money.0, VIRTUAL_WIDTH as f32 - MARGIN - 160.0 + PAD, p.baseline(MARGIN, 0) - (PAD / 2.0), money.1);
+        p.text(
+            &money.0,
+            VIRTUAL_WIDTH as f32 - MARGIN - 160.0 + PAD,
+            p.baseline(MARGIN, 0) - (PAD / 2.0),
+            money.1,
+        );
 
         let mut lines = vec![
             // money,
