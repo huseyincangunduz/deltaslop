@@ -87,12 +87,12 @@ Giriş animasyonu
 // game.ron — oyun geneli savaş ayarları (varsayılanlar)
 battle: (soul_speed: 150, soul_radius: 4, invulnerable: 1.0, switch_cooldown: 0.3, intro: 1.2,
         graze_range: 12, hit_sfx: "hasar", graze_sfx: "siyirma",
-        foe_hit_sfx: "vurus", foe_down_sfx: "dusman_dustu", win_sfx: "zafer"),   // ses id'leri boşsa ses yok
+        foe_hit_sfx: "vurus", foe_down_sfx: "dusman_dustu", win_sfx: "zafer", lose_sfx: "kayip"),   // ses id'leri boşsa ses yok
 ```
 - `encounters/<id>.ron` yoksa ama `enemies/<id>.ron` varsa, `battle <id>` o tek düşmanla savaşır.
 - Hasar: `max(1, saldırı − savunma)`. Kontrol edilen üyenin atışı `attack × shot.power`; diğer üyeler `auto_shot` ile (varsayılan 0,9 sn'de bir `attack × 0,5`) düşman ruhlarına sırayla otomatik ateş eder.
 - `game.ron`: `battle_party_max` (varsayılan 4, motor üst sınırı 20), `exp_damage_weight` (0,5), `soul_sprite` (`assets/battle/` içinde; yoksa yerleşik elmas).
-- Saldırı fazında ruhun yanında küçük bir ok ateş yönünü gösterir. Hasar alınca `hit_sfx`, mermi vurmadan `graze_range` kadar yakından geçince `graze_sfx` çalar; düşman ruhuna isabette `foe_hit_sfx`, düşman düşünce `foe_down_sfx`, kazanınca `win_sfx` (sıyırma şimdilik yalnızca ses; fikir havuzundaki gerilim barı yok).
+- Saldırı fazında ruhun yanında küçük bir ok ateş yönünü gösterir. Hasar alınca `hit_sfx`, mermi vurmadan `graze_range` kadar yakından geçince `graze_sfx` çalar; düşman ruhuna isabette `foe_hit_sfx`, düşman düşünce `foe_down_sfx`, kazanınca `win_sfx`, parti tamamen düşünce `lose_sfx` (sıyırma şimdilik yalnızca ses; fikir havuzundaki gerilim barı yok).
 - Tuşlar: oklar hareket, `Z` ateş (basılı tut), `A`/`S` veya `Shift + sol/sağ` karakter değiştir.
 
 ## 6. Sonuç

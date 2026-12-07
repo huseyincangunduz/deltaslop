@@ -385,10 +385,11 @@ pub struct BattleSettings {
     pub hit_sfx: String,
     pub graze_sfx: String,
     /// When a party shot hits an enemy soul, when an enemy goes down,
-    /// and when the battle is won.
+    /// when the battle is won, and when the whole party is down.
     pub foe_hit_sfx: String,
     pub foe_down_sfx: String,
     pub win_sfx: String,
+    pub lose_sfx: String,
 }
 
 impl Default for BattleSettings {
@@ -405,6 +406,7 @@ impl Default for BattleSettings {
             foe_hit_sfx: String::new(),
             foe_down_sfx: String::new(),
             win_sfx: String::new(),
+            lose_sfx: String::new(),
         }
     }
 }

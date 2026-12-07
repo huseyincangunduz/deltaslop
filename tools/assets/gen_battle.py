@@ -10,6 +10,8 @@
   assets/audio/sfx/vurus.wav          a shot hits an enemy soul: a lower tick
   assets/audio/sfx/dusman_dustu.wav   an enemy goes down: a long thump
   assets/audio/sfx/zafer.wav          battle won: a rising jingle
+  assets/audio/sfx/kayip.wav          battle lost: a falling jingle
+  assets/audio/sfx/oyun_bitti.wav     game over screen: slow, low, minor
 
 Usage: python3 tools/assets/gen_battle.py games/demo   (needs Pillow)
 Deterministic: re-running gives the same files.
@@ -145,4 +147,12 @@ write_wav(f"{game}/assets/audio/sfx/dusman_dustu.wav", down)
 # Win: C5 E5 G5 then a held C6.
 write_wav(f"{game}/assets/audio/sfx/zafer.wav",
           voice(["C5", "E5", "G5"], 0.1, "square", 0.2) + voice(["C6"], 0.5, "square", 0.22))
+
+# Lose: the win jingle turned around, slower.
+write_wav(f"{game}/assets/audio/sfx/kayip.wav",
+          voice(["G4", "E4", "C4"], 0.14, "square", 0.2) + voice(["G3"], 0.6, "square", 0.2))
+
+# Game over: three slow low notes going down in A minor.
+write_wav(f"{game}/assets/audio/sfx/oyun_bitti.wav",
+          voice(["A3", "F3"], 0.45, "triangle", 0.4) + voice(["D3"], 1.2, "triangle", 0.4))
 print("ok")

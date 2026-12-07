@@ -538,6 +538,9 @@ impl Game {
     /// main script and dropped queued ones.
     fn start_game_over(&mut self) {
         log::info!("game over");
+        if !self.shared.config.game_over_sfx.is_empty() {
+            self.audio.sfx(&self.shared.config.game_over_sfx);
+        }
         self.vm.stop_all_ambient();
         self.dialogue.close();
         self.novel.end();

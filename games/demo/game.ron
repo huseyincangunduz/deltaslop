@@ -35,6 +35,9 @@
     run_step_time: 0.1,
     tap_threshold: 0.08,
 
+    // Played when the default game over screen opens (leave out for silence).
+    game_over_sfx: "oyun_bitti",
+
     // Battle (docs/COMBAT.md): the first battle_party_max members fight
     // (the engine allows up to 20). Of the EXP won, exp_damage_weight is
     // shared by damage taken, the rest evenly. soul_sprite: an image in
@@ -55,6 +58,7 @@
         foe_hit_sfx: "vurus",          // your shot hits an enemy soul
         foe_down_sfx: "dusman_dustu",  // an enemy goes down
         win_sfx: "zafer",              // the battle is won
+        lose_sfx: "kayip",             // the whole party is down
     ),
 
     // Saving: anywhere | points_only | disabled (scripts: save_mode).

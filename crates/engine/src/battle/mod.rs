@@ -218,6 +218,7 @@ impl BattleScene {
                 SimEvent::FoeHit => continue,
                 SimEvent::FoeDown => &settings.foe_down_sfx,
                 SimEvent::Won => &settings.win_sfx,
+                SimEvent::Lost => &settings.lose_sfx,
             };
             if !id.is_empty() {
                 self.sounds.push(id.clone());

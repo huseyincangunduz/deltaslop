@@ -2,7 +2,7 @@
 (
     name_key: "enemy_haydut",
     hp: 60,
-    attack: 4,
+    attack: 10,
     defense: 1,
     exp: 15,
     money: 20,

@@ -151,6 +151,8 @@ pub enum SimEvent {
     FoeDown,
     /// The last enemy went down.
     Won,
+    /// The last member standing went down.
+    Lost,
 }
 
 /// A party member's shot.
@@ -677,7 +679,10 @@ impl BattleSim {
         if f.is_down() {
             match self.first_up(self.current, 1) {
                 Some(i) => self.current = i,
-                None => self.set_phase(Phase::Lost, 0.0),
+                None => {
+                    self.set_phase(Phase::Lost, 0.0);
+                    self.events.push(SimEvent::Lost);
+                }
             }
         }
     }
@@ -885,6 +890,7 @@ mod tests {
         assert_eq!(sim.fighters[0].damage_taken, 5);
         run(&mut sim, Controls::default(), |s| s.phase == Phase::Lost);
         assert!(sim.fighters.iter().all(Fighter::is_down));
+        assert!(sim.events.contains(&SimEvent::Lost));
     }
 
     #[test]

@@ -74,6 +74,9 @@ pub struct GameConfig {
     pub exp_damage_weight: f32,
     /// Soul image in `assets/battle/`; empty → a built-in diamond.
     pub soul_sprite: String,
+    /// Sound effect when the default game over screen opens; empty →
+    /// silent.
+    pub game_over_sfx: String,
     /// Battle tuning: `battle: (soul_speed: 150, ...)`.
     pub battle: crate::battle::BattleSettings,
     /// Volumes, 0.0–1.0.
@@ -144,6 +147,7 @@ impl Default for GameConfig {
             battle_party_max: 4,
             exp_damage_weight: 0.5,
             soul_sprite: String::new(),
+            game_over_sfx: String::new(),
             battle: Default::default(),
             music_volume: 0.7,
             sfx_volume: 1.0,
