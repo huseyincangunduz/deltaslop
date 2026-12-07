@@ -74,6 +74,8 @@ pub struct GameConfig {
     pub exp_damage_weight: f32,
     /// Soul image in `assets/battle/`; empty → a built-in diamond.
     pub soul_sprite: String,
+    /// Battle tuning: `battle: (soul_speed: 150, ...)`.
+    pub battle: crate::battle::BattleSettings,
     /// Volumes, 0.0–1.0.
     pub music_volume: f32,
     pub sfx_volume: f32,
@@ -142,6 +144,7 @@ impl Default for GameConfig {
             battle_party_max: 4,
             exp_damage_weight: 0.5,
             soul_sprite: String::new(),
+            battle: Default::default(),
             music_volume: 0.7,
             sfx_volume: 1.0,
         }
@@ -226,8 +229,15 @@ mod tests {
     fn battle_settings() {
         let cfg = GameConfig::from_ron_str("()", p()).unwrap();
         assert_eq!((cfg.battle_party_max, cfg.exp_damage_weight), (4, 0.5));
-        let cfg = GameConfig::from_ron_str("(battle_party_max: 20)", p()).unwrap();
+        assert_eq!(cfg.battle.soul_speed, 150.0);
+        let cfg = GameConfig::from_ron_str(
+            "(battle_party_max: 20, battle: (soul_speed: 200, intro: 0.5))",
+            p(),
+        )
+        .unwrap();
         assert_eq!(cfg.battle_party_max, 20);
+        assert_eq!((cfg.battle.soul_speed, cfg.battle.intro), (200.0, 0.5));
+        assert_eq!(cfg.battle.invulnerable, 1.0, "missing fields keep defaults");
     }
 
     #[test]

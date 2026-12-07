@@ -52,7 +52,8 @@ Giriş animasyonu
     sprite: "haydut",                       // assets/battle/haydut.png; yoksa id
     patterns: ["yayilan_bicak", "yaprak_yagmuru"],   // savunma fazlarında sırayla
     // saldırı fazındaki ruhu. behavior: Flee | Wander | Chase. color yoksa kırmızı.
-    soul: (behavior: Flee, speed: 70, radius: 7, color: (200, 120, 230)),
+    soul: (behavior: Flee, speed: 70, radius: 7, color: (200, 120, 230),
+          flee_range: 90, wander_time: 2.0),
 )
 
 // data/patterns/yayilan_bicak.ron
@@ -80,10 +81,14 @@ Giriş animasyonu
     attack: 6, defense: 1,
     soul_tint: (220, 90, 90),               // kontrol edilirken ruhun rengi; yoksa beyaz
     shot: (every: 0.18, count: 1, spread_deg: 0, speed: 380, power: 1.0),
+    auto_shot: (every: 0.9, power: 0.5, speed: 300),   // başkası kontrol edilirken
 )
+
+// game.ron — oyun geneli savaş ayarları (varsayılanlar)
+battle: (soul_speed: 150, soul_radius: 4, invulnerable: 1.0, switch_cooldown: 0.3, intro: 1.2),
 ```
 - `encounters/<id>.ron` yoksa ama `enemies/<id>.ron` varsa, `battle <id>` o tek düşmanla savaşır.
-- Hasar: `max(1, saldırı − savunma)`. Kontrol edilen üyenin atışı `attack × power`; diğer üyeler 0,9 sn'de bir `attack × 0,5` ile düşman ruhlarına sırayla otomatik ateş eder.
+- Hasar: `max(1, saldırı − savunma)`. Kontrol edilen üyenin atışı `attack × shot.power`; diğer üyeler `auto_shot` ile (varsayılan 0,9 sn'de bir `attack × 0,5`) düşman ruhlarına sırayla otomatik ateş eder.
 - `game.ron`: `battle_party_max` (varsayılan 4, motor üst sınırı 20), `exp_damage_weight` (0,5), `soul_sprite` (`assets/battle/` içinde; yoksa yerleşik elmas).
 - Tuşlar: oklar hareket, `Z` ateş (basılı tut), `A`/`S` veya `Shift + sol/sağ` karakter değiştir.
 

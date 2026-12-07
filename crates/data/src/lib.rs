@@ -15,7 +15,8 @@ pub mod state;
 pub mod tiled;
 
 pub use battle::{
-    Aim, EmitFrom, Emitter, EncounterDef, EnemyDef, EnemySoulDef, PatternDef, ShotDef, SoulBehavior,
+    Aim, AutoShotDef, BattleSettings, EmitFrom, Emitter, EncounterDef, EnemyDef, EnemySoulDef,
+    PatternDef, ShotDef, SoulBehavior,
 };
 pub use character::CharacterDef;
 pub use dir::Dir;

@@ -4,7 +4,10 @@
 use std::collections::HashMap;
 
 use data::battle::damage;
-use data::{Aim, EmitFrom, Emitter, EnemyDef, PatternDef, ShotDef, SoulBehavior};
+use data::{
+    Aim, AutoShotDef, BattleSettings, EmitFrom, Emitter, EnemyDef, PatternDef, ShotDef,
+    SoulBehavior,
+};
 use macroquad::math::{vec2, Rect, Vec2};
 
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
@@ -23,23 +26,8 @@ const FOE_Y: f32 = 104.0;
 /// Enemy size before the scene knows its image.
 const FOE_SIZE: Vec2 = Vec2::new(64.0, 64.0);
 
-const SOUL_SPEED: f32 = 150.0;
-/// The soul's hit radius; smaller than it looks, which feels fair.
-pub const SOUL_RADIUS: f32 = 4.0;
-/// Seconds without damage after a hit.
-pub const INVULNERABLE: f32 = 1.0;
-const SWITCH_COOLDOWN: f32 = 0.3;
-/// Other members fire on their own every this many seconds...
-const AUTO_EVERY: f32 = 0.9;
-/// ...with this share of their attack.
-const AUTO_POWER: f32 = 0.5;
-const AUTO_SPEED: f32 = 300.0;
+/// Radius of the party's shots.
 pub const SHOT_RADIUS: f32 = 3.0;
-const INTRO: f32 = 1.2;
-/// A fleeing enemy soul runs once the player's soul is this close.
-const FLEE_RANGE: f32 = 90.0;
-/// Seconds before a wandering soul picks a new point.
-const WANDER_TIME: f32 = 2.0;
 
 /// What the player does this frame.
 #[derive(Debug, Clone, Copy, Default)]
@@ -61,6 +49,8 @@ pub struct Fighter {
     pub attack: i32,
     pub defense: i32,
     pub shot: ShotDef,
+    /// Shots on their own while someone else is controlled.
+    pub auto_shot: AutoShotDef,
     pub tint: (u8, u8, u8),
     /// Total damage taken in this battle, for the EXP split.
     pub damage_taken: u64,
@@ -90,6 +80,7 @@ impl Fighter {
             attack,
             defense,
             shot,
+            auto_shot: AutoShotDef::default(),
             tint: tint.unwrap_or((255, 255, 255)),
             damage_taken: 0,
             reload: 0.0,
@@ -192,6 +183,8 @@ pub struct BattleSim {
     pub invulnerable: f32,
     switch_cooldown: f32,
     attack_time: f32,
+    /// `battle: (...)` from game.ron.
+    pub settings: BattleSettings,
     patterns: HashMap<String, PatternDef>,
     running: Vec<Running>,
     /// Round-robin target of the automatic shots.
@@ -237,10 +230,11 @@ impl BattleSim {
             current: 0,
             phase: Phase::Intro,
             phase_time: 0.0,
-            phase_len: INTRO,
+            phase_len: BattleSettings::default().intro,
             invulnerable: 0.0,
             switch_cooldown: 0.0,
             attack_time: attack_time.max(0.5),
+            settings: BattleSettings::default(),
             patterns,
             running: Vec::new(),
             auto_target: 0,
@@ -248,7 +242,7 @@ impl BattleSim {
         };
         // Stagger the automatic shots so they do not all fire together.
         for (i, f) in sim.fighters.iter_mut().enumerate() {
-            f.auto = AUTO_EVERY * (0.3 + 0.2 * i as f32);
+            f.auto = f.auto_shot.every * (0.3 + 0.2 * i as f32);
         }
         match sim.first_up(0, 1) {
             Some(i) => sim.current = i,
@@ -258,6 +252,15 @@ impl BattleSim {
             sim.phase = Phase::Won;
         }
         sim
+    }
+
+    /// Uses game.ron's `battle: (...)` instead of the defaults.
+    pub fn with_settings(mut self, settings: BattleSettings) -> Self {
+        if self.phase == Phase::Intro {
+            self.phase_len = settings.intro;
+        }
+        self.settings = settings;
+        self
     }
 
     pub fn is_over(&self) -> bool {
@@ -388,7 +391,7 @@ impl BattleSim {
             self.aim = dir;
         }
         // 6: keep the whole soul image inside.
-        self.soul = in_arena(self.soul + dir * SOUL_SPEED * dt, 6.0);
+        self.soul = in_arena(self.soul + dir * self.settings.soul_speed * dt, 6.0);
     }
 
     /// Moves every enemy soul by its behaviour. A chasing soul that
@@ -405,7 +408,7 @@ impl BattleSim {
             let away = pos - player;
             let dir = match def.behavior {
                 SoulBehavior::Chase => -away.normalize_or_zero(),
-                SoulBehavior::Flee if away.length() < FLEE_RANGE => {
+                SoulBehavior::Flee if away.length() < def.flee_range => {
                     let run = away.normalize_or(vec2(1.0, 0.0));
                     flee_dir(pos, run, def.radius)
                 }
@@ -414,7 +417,7 @@ impl BattleSim {
             let next = in_arena(pos + dir * def.speed * dt, def.radius);
             self.foes[i].soul = next;
             if def.behavior == SoulBehavior::Chase
-                && next.distance(player) < def.radius + SOUL_RADIUS
+                && next.distance(player) < def.radius + self.settings.soul_radius
             {
                 touched = Some(self.foes[i].def.attack);
             }
@@ -427,7 +430,7 @@ impl BattleSim {
     }
 
     /// Towards a random point of the arena, picked anew when reached or
-    /// after [`WANDER_TIME`].
+    /// after the soul's `wander_time`.
     fn wander_dir(&mut self, i: usize, dt: f32) -> Vec2 {
         let r = self.foes[i].def.soul.radius;
         self.foes[i].wander_left -= dt;
@@ -440,7 +443,7 @@ impl BattleSim {
             );
             let foe = &mut self.foes[i];
             foe.wander_to = to;
-            foe.wander_left = WANDER_TIME;
+            foe.wander_left = foe.def.soul.wander_time.max(0.1);
         }
         let foe = &self.foes[i];
         (foe.wander_to - foe.soul).normalize_or_zero()
@@ -464,7 +467,7 @@ impl BattleSim {
         if let Some(i) = self.first_up(start, step) {
             if i != self.current {
                 self.current = i;
-                self.switch_cooldown = SWITCH_COOLDOWN;
+                self.switch_cooldown = self.settings.switch_cooldown;
             }
         }
     }
@@ -495,7 +498,7 @@ impl BattleSim {
             if self.fighters[i].auto > 0.0 {
                 continue;
             }
-            self.fighters[i].auto += AUTO_EVERY;
+            self.fighters[i].auto += self.fighters[i].auto_shot.every.max(0.05);
             let Some(target) = self.next_target() else {
                 return;
             };
@@ -504,10 +507,10 @@ impl BattleSim {
             let f = &self.fighters[i];
             self.shots.push(Shot {
                 pos: from,
-                vel: (self.foes[target].soul - from).normalize_or_zero() * AUTO_SPEED,
+                vel: (self.foes[target].soul - from).normalize_or_zero() * f.auto_shot.speed,
                 auto: true,
                 tint: f.tint,
-                attack: f.attack as f32 * AUTO_POWER,
+                attack: f.attack as f32 * f.auto_shot.power,
             });
         }
     }
@@ -608,9 +611,10 @@ impl BattleSim {
     fn move_bullets(&mut self, dt: f32) {
         let mut hit = None;
         let (soul, safe) = (self.soul, self.invulnerable > 0.0);
+        let soul_radius = self.settings.soul_radius;
         self.bullets.retain_mut(|b| {
             b.pos += b.vel * dt;
-            if !safe && hit.is_none() && b.pos.distance(soul) < b.radius + SOUL_RADIUS {
+            if !safe && hit.is_none() && b.pos.distance(soul) < b.radius + soul_radius {
                 hit = Some(b.attack);
                 return false;
             }
@@ -628,7 +632,7 @@ impl BattleSim {
         let dmg = damage(attack as f32, f.defense);
         f.hp = (f.hp - dmg).max(0);
         f.damage_taken += dmg as u64;
-        self.invulnerable = INVULNERABLE;
+        self.invulnerable = self.settings.invulnerable;
         if f.is_down() {
             match self.first_up(self.current, 1) {
                 Some(i) => self.current = i,
@@ -848,7 +852,7 @@ mod tests {
         for _ in 0..30 {
             sim.update(1.0 / 60.0, Controls::default());
         }
-        assert_eq!(sim.fighters[0].hp, hp, "no damage within {INVULNERABLE} s");
+        assert_eq!(sim.fighters[0].hp, hp, "no damage while invulnerable");
     }
 
     #[test]
@@ -974,5 +978,31 @@ mod tests {
             assert!(p.x >= ARENA.x + r && p.x <= ARENA.x + ARENA.w - r);
             assert!(p.y >= ARENA.y + r && p.y <= ARENA.y + ARENA.h - r);
         }
+    }
+
+    #[test]
+    fn game_settings_and_auto_shots_come_from_data() {
+        let settings = BattleSettings {
+            soul_speed: 0.0,
+            intro: 0.1,
+            ..BattleSettings::default()
+        };
+        let mut slow = fighter("b", 10);
+        slow.auto_shot.every = 100.0;
+        let party = vec![fighter("a", 10), slow];
+        let mut sim = BattleSim::new(party, vec![enemy(1000, &[])], HashMap::new(), 60.0)
+            .with_settings(settings);
+        sim.update(0.2, Controls::default());
+        assert_eq!(sim.phase, Phase::Attack, "intro of 0.1 s is over");
+        let start = sim.soul;
+        let right = Controls {
+            dir: vec2(1.0, 0.0),
+            ..Default::default()
+        };
+        for _ in 0..60 {
+            sim.update(1.0 / 60.0, right);
+        }
+        assert_eq!(sim.soul, start, "soul_speed 0 keeps it still");
+        assert!(sim.shots.is_empty(), "b's auto shot waits 100 s");
     }
 }

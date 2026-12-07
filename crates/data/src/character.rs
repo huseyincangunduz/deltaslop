@@ -11,6 +11,7 @@
 //!     defense: 0,
 //!     soul_tint: (255, 90, 90), // soul colour while this one is controlled
 //!     shot: (every: 0.25, count: 1, speed: 360),
+//!     auto_shot: (every: 0.9, power: 0.5, speed: 300),
 //! )
 //! ```
 
@@ -18,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::battle::ShotDef;
+use crate::battle::{AutoShotDef, ShotDef};
 use crate::DataError;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -42,6 +43,8 @@ pub struct CharacterDef {
     pub soul_tint: Option<(u8, u8, u8)>,
     /// Own shot pattern in the attack phase.
     pub shot: ShotDef,
+    /// Shots fired on their own while another member is controlled.
+    pub auto_shot: AutoShotDef,
 }
 
 impl Default for CharacterDef {
@@ -57,6 +60,7 @@ impl Default for CharacterDef {
             defense: 0,
             soul_tint: None,
             shot: ShotDef::default(),
+            auto_shot: AutoShotDef::default(),
         }
     }
 }

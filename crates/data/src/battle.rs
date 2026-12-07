@@ -81,6 +81,10 @@ pub struct EnemySoulDef {
     pub radius: f32,
     /// RGB; none → red.
     pub color: Option<(u8, u8, u8)>,
+    /// `Flee`: starts running when the player's soul is this close (px).
+    pub flee_range: f32,
+    /// `Flee`/`Wander`: seconds before picking a new point to drift to.
+    pub wander_time: f32,
 }
 
 impl Default for EnemySoulDef {
@@ -90,6 +94,8 @@ impl Default for EnemySoulDef {
             speed: 70.0,
             radius: 7.0,
             color: None,
+            flee_range: 90.0,
+            wander_time: 2.0,
         }
     }
 }
@@ -334,6 +340,57 @@ impl Default for ShotDef {
     }
 }
 
+/// Shots a member fires on their own while someone else is controlled,
+/// set in `data/characters/<id>.ron` as `auto_shot: (...)`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct AutoShotDef {
+    /// Seconds between shots.
+    pub every: f32,
+    /// Damage multiplier on the character's attack.
+    pub power: f32,
+    /// Pixels per second.
+    pub speed: f32,
+}
+
+impl Default for AutoShotDef {
+    fn default() -> Self {
+        Self {
+            every: 0.9,
+            power: 0.5,
+            speed: 300.0,
+        }
+    }
+}
+
+/// Battle tuning for the whole game: `battle: (...)` in `game.ron`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct BattleSettings {
+    /// The player's soul, pixels per second.
+    pub soul_speed: f32,
+    /// The player's soul hit radius (smaller than it looks feels fair).
+    pub soul_radius: f32,
+    /// Seconds without damage after a hit.
+    pub invulnerable: f32,
+    /// Seconds between member switches.
+    pub switch_cooldown: f32,
+    /// Seconds of the intro before the first attack phase.
+    pub intro: f32,
+}
+
+impl Default for BattleSettings {
+    fn default() -> Self {
+        Self {
+            soul_speed: 150.0,
+            soul_radius: 4.0,
+            invulnerable: 1.0,
+            switch_cooldown: 0.3,
+            intro: 1.2,
+        }
+    }
+}
+
 /// Damage of one hit: attack minus defense, at least 1.
 pub fn damage(attack: f32, defense: i32) -> i32 {
     ((attack.round() as i32) - defense).max(1)
@@ -386,6 +443,7 @@ mod tests {
         assert_eq!(e.soul.behavior, SoulBehavior::Chase);
         assert_eq!((e.soul.speed, e.soul.radius), (40.0, 7.0));
         assert_eq!(e.soul.color, Some((1, 2, 3)));
+        assert_eq!((e.soul.flee_range, e.soul.wander_time), (90.0, 2.0));
     }
 
     #[test]

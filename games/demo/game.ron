@@ -42,6 +42,14 @@
     // out for the built-in diamond.
     battle_party_max: 4,
     exp_damage_weight: 0.5,
+    // Battle tuning; every field is optional (these are the defaults).
+    battle: (
+        soul_speed: 150,      // player's soul, px/s
+        soul_radius: 4,       // its hit radius
+        invulnerable: 1.0,    // seconds after a hit
+        switch_cooldown: 0.3, // seconds between member switches
+        intro: 1.2,           // seconds before the first attack phase
+    ),
 
     // Saving: anywhere | points_only | disabled (scripts: save_mode).
     save_mode: anywhere,

@@ -17,7 +17,7 @@ use crate::lang::Texts;
 use crate::novel::draw_cover;
 use crate::screen::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
 use crate::ui::{draw_panel, Painter, DIM, PAD};
-use sim::{BattleSim, Controls, Fighter, Phase, ARENA, INVULNERABLE, SHOT_RADIUS};
+use sim::{BattleSim, Controls, Fighter, Phase, ARENA, SHOT_RADIUS};
 
 /// The engine never lets more than this many members fight at once.
 pub const MAX_FIGHTERS: u32 = 20;
@@ -78,7 +78,7 @@ impl BattleScene {
                     CharacterDef::fallback(id)
                 });
                 let m = state.members.get(id).cloned().unwrap_or_default();
-                Fighter::new(
+                let mut f = Fighter::new(
                     id,
                     texts.character(id),
                     m.hp,
@@ -87,7 +87,9 @@ impl BattleScene {
                     def.defense,
                     def.shot,
                     def.soul_tint,
-                )
+                );
+                f.auto_shot = def.auto_shot;
+                f
             })
             .collect();
 
@@ -123,7 +125,8 @@ impl BattleScene {
         }
 
         let mut scene = Self {
-            sim: BattleSim::new(fighters, enemies, patterns, enc.attack_time),
+            sim: BattleSim::new(fighters, enemies, patterns, enc.attack_time)
+                .with_settings(config.battle.clone()),
             painter,
             textures: TextureCache::default(),
             battle_dir: game_dir.join("assets").join("battle"),
@@ -336,7 +339,9 @@ impl BattleScene {
     fn draw_soul(&mut self) {
         // Blinks while it cannot be hurt.
         let blink = self.sim.invulnerable > 0.0
-            && ((self.sim.invulnerable / INVULNERABLE * 10.0) as i32) % 2 == 0;
+            && ((self.sim.invulnerable / self.sim.settings.invulnerable.max(0.01) * 10.0) as i32)
+                % 2
+                == 0;
         if blink || self.sim.phase == Phase::Lost {
             return;
         }
