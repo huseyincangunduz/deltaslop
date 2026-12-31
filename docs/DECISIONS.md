@@ -113,3 +113,4 @@ Tasarımı netleştiren küçük kararlar. Her satır: tarih — karar — kısa
 - 2026-12-07 — (M8) Konsol tuşu `` ` `` ve `F12` (Türkçe Q klavyede `` ` `` tuşu çıkmayabilir); kapatma Esc/F12 (`` ` `` değil, yazılabilsin diye). Konsol satırı `label __konsol_N:` içine sarılıp ana kanalda kuyruğa girer (`Vm::run_line`); ayrı komut dili yok.
 - 2026-12-07 — (M8) `--start-room` için `oda/spawn` biçimi (oda objesi tam referansı `oda/obje` ile aynı). Boş spawn adı motor içinde "odanın ilk spawn'ı" demek.
 - 2026-12-07 — (M8) `check` sınıflandırması: oyunu bozanlar hata (pack'i durdurur), motorun yedekle atlattığı eksikler (görsel, ses, çeviri) uyarı. Eşya tanımı olmadığı için "olmayan eşya" = kaynak dilde `item_<id>` adı yok (uyarı).
+- 2026-12-31 — Proje aktif geliştirmeden çıktı; lisans "MIT OR Apache-2.0" yerine yalnızca MIT (`LICENSE`). Kullanılmayan Handjet fontu silindi, su sıçraması sesi ve `gizem` müziği `gen_audio.py` çıktısına döndürüldü (telif).

@@ -5,7 +5,7 @@ members = ["crates/engine", "crates/story", "crates/data", "crates/tools", "runn
 [workspace.package]
 edition = "2021"
 version = "0.1.0"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 
 # Shared dependency versions; member crates opt in with `dep.workspace = true`.
 [workspace.dependencies]

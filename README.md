@@ -1,5 +1,7 @@
 # deltaslop
 
+> **Bu proje artık aktif olarak geliştirilmiyor.** Kod MIT lisanslıdır; fork'layıp dilediğiniz gibi kullanabilirsiniz.
+
 Omori/Undertale tarzı 2D JRPG'ler ve görsel roman tarzı oyunlar için Rust ile yazılmış, veri ve script odaklı bir oyun motoru. Oyuna özel her şey (odalar, diyaloglar, karakterler, savaşlar, çeviriler, görseller, sesler) `games/<oyun>/` altındaki dosyalardır. Yeni bir oyun yapmak için motor koduna dokunmak gerekmez.
 
 Tam tasarım: [docs/DESIGN.md](docs/DESIGN.md) · Savaş: [docs/COMBAT.md](docs/COMBAT.md) · Kararlar: [docs/DECISIONS.md](docs/DECISIONS.md)
@@ -139,4 +141,4 @@ Crate'ler:
 
 ## Lisans
 
-MIT veya Apache-2.0.
+[MIT](LICENSE). İstisna: demodaki Noto Sans Mono fontu SIL Open Font License 1.1 ile lisanslıdır ([lisans metni](games/demo/assets/fonts/NotoSansMono-OFL.txt)).
